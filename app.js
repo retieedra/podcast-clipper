@@ -6,11 +6,8 @@ const samples = [
 ];
 let sourceUrl = null;
 let timers = [];
-const wave = $('wave');
-for (let i = 0; i < 54; i++) { const bar = document.createElement('i'); bar.style.height = `${5 + Math.abs(Math.sin(i * 1.79) * Math.cos(i * .31)) * 23}px`; wave.append(bar); }
 function show(view) {
   for (const name of ['upload', 'processing', 'results']) $(`${name}-view`).hidden = name !== view;
-  ['nav1','nav2','nav3'].forEach((id, i) => $(id).classList.toggle('active', i === ['upload','processing','results'].indexOf(view)));
 }
 function selectFile(file) {
   if (!file) return;
@@ -46,12 +43,10 @@ $('source-video').addEventListener('error', () => { if (sourceUrl) $('error').te
 function stopTimers() { timers.forEach(clearTimeout); timers = []; }
 function runDemo() {
   stopTimers(); $('source-video').pause(); show('processing');
-  const titles = ['Getting the conversation ready', 'Finding moments worth sharing', 'Putting the clips together'];
+  const titles = ['Getting the transcript…', 'Finding moments…', 'Creating clips…'];
   $('progress-title').textContent = titles[0]; $('progress-bar').style.width = '8%';
-  [...$('process-steps').children].forEach(p => p.style.color = '');
   titles.forEach((title, i) => timers.push(setTimeout(() => {
     $('progress-title').textContent = title; $('progress-bar').style.width = `${(i+1)*32}%`;
-    [...$('process-steps').children].forEach((p,j) => p.style.color = j <= i ? '#294c3a' : '');
   }, i * 1100 + 100)));
   timers.push(setTimeout(() => { show('results'); $('restart').focus({preventScroll:true}); }, 3500));
 }
@@ -59,7 +54,7 @@ $('generate').onclick = runDemo;
 $('demo').onclick = runDemo;
 $('cancel').onclick = () => { stopTimers(); show('upload'); $('demo').focus(); };
 $('restart').onclick = () => { stopTimers(); clearFile(); show('upload'); $('dropzone').focus(); };
-$('clips').innerHTML = samples.map((clip,i) => `<article class="clip"><div class="clip-art"><div class="eyebrow">MOMENT ${String(i+1).padStart(2,'0')} / SAMPLE EPISODE</div><h3>${clip.cover}</h3><small>CONVERSATIONS IN MARKETING · ${clip.duration}</small></div><div class="clip-body"><div class="time">${clip.time} <span> / ${clip.duration}</span></div><h3>${clip.title}</h3><p>${clip.reason}</p><button data-clip="${i}">Explore this moment <span>↗</span></button><span class="download-label">Video download available when service is connected</span></div></article>`).join('');
+$('clips').innerHTML = samples.map((clip,i) => `<article class="clip"><span class="clip-number">0${i+1}</span><div><h3>${clip.title}</h3><p class="time">${clip.time} · ${clip.duration}</p></div><button class="text-button" data-clip="${i}">Details</button></article>`).join('');
 $('clips').addEventListener('click', e => {
   const button = e.target.closest('[data-clip]'); if (!button) return;
   const clip = samples[Number(button.dataset.clip)];

@@ -16,7 +16,7 @@ Then visit http://localhost:4173.
 
 - File picker and drag-and-drop video selection, type validation, local video preview, and removal.
 - Cancelable simulated processing: timestamped transcript, moment selection, automatic cutting.
-- Three explicitly illustrative result cards with accessible clip-detail dialogs.
+- A simple sample-results list with clip-detail dialogs.
 - Responsive layouts, keyboard interaction, and reduced-motion support.
 
 Files remain local. Nothing is uploaded, transcribed, analyzed, or exported. Sample text and timings are invented for interface demonstration and do not describe an actual podcast. Downloads are intentionally not active because no clips have been generated. Fonts load from Google Fonts with local fallbacks.
