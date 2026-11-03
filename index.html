@@ -1,19 +1,65 @@
 <!doctype html>
 <html lang="en">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Moment • Podcast to clips</title><link rel="stylesheet" href="styles.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="theme-color" content="#f4f0e5"><title>Moment • A little clip studio</title><link rel="stylesheet" href="styles.css"></head>
 <body>
-<header><a class="brand" href="./" aria-label="Moment home">moment</a><span class="badge">Prototype</span></header>
-<main><div class="intro"><h1>Podcast to clips</h1><p>Upload an episode. Get the best moments as clips.</p></div>
+<header class="site-header">
+<a class="brand" href="./" aria-label="Moment home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M0 9h3v6H0zm5-5h3v16H5zm5 3h3v10h-3zm5-7h3v24h-3zm5 6h3v12h-3z"/></svg>moment<span class="brand-dot">®</span></a>
+<div class="header-note">BIG CONVERSATIONS. LITTLE GEMS.</div><span class="badge"><i></i> LOCAL STUDIO <span> / </span> 001</span>
+</header>
+<main>
+<section class="intro">
+<div class="intro-copy"><p class="eyebrow"><span class="tiny-star">✳</span> A LITTLE STUDIO FOR YOUR BIG IDEAS</p><h1>Find the <em>good part.</em></h1><p class="intro-description">Long conversations, pocket-sized moments.<br>Give your best ideas a little more airtime.</p><div class="hero-caption"><span class="pixel-arrow">↳</span> YOUR NEXT GREAT CLIP IS IN THERE SOMEWHERE.</div></div>
+<div class="hero-art" aria-hidden="true">
+<span class="art-note">small tape.<br>big personality.</span>
+<svg class="tape-mascot" viewBox="0 0 256 176" shape-rendering="crispEdges">
+<path fill="#9dafa0" opacity=".35" d="M42 154h176v8H42zM58 162h144v5H58z"/>
+<g class="tape-body">
+<path fill="#273d32" d="M58 42V26h16V14h96v12h16v16h-8V30h-16V22H82v8H66v12z"/>
+<path fill="#273d32" d="M42 48h176v8h8v88h-8v8H42v-8h-8V56h8z"/>
+<path fill="#ed713e" d="M42 56h176v88H42z"/><path fill="#ff9565" d="M42 56h176v8H42zM42 64h8v72h-8z"/>
+<path fill="#ce4f2a" d="M210 64h8v80H50v-8h160z"/>
+<path fill="#273d32" d="M58 70h144v48H58z"/><path fill="#f5e6bd" d="M64 76h132v36H64z"/>
+<path fill="#d4c7a3" d="M68 80h124v4H68zM68 104h124v4H68z"/>
+<path fill="#273d32" d="M78 82h16v4h4v16h-4v4H78v-4h-4V86h4zM166 82h16v4h4v16h-4v4h-16v-4h-4V86h4z"/>
+<g fill="#f5e6bd"><path d="M82 86h8v4h4v8h-4v4h-8v-4h-4v-8h4zM170 86h8v4h4v8h-4v4h-8v-4h-4v-8h4z"/></g>
+<path fill="#273d32" d="M84 90h4v8h-4zM172 90h4v8h-4zM108 86h42v16h-42z"/><path fill="#8dba8c" d="M114 90h30v8h-30z"/>
+<path fill="#273d32" d="M103 126h8v8h-8zM147 126h8v8h-8zM119 132h20v4h-20zM115 128h4v4h-4zM139 128h4v4h-4z"/>
+<path fill="#ffd5a8" d="M91 130h8v4h-8zM159 130h8v4h-8z"/>
+<path fill="#273d32" d="M26 76h8v32h-8v-8h-8V84h8zM226 76h8v8h8v16h-8v8h-8zM74 152h12v8H70v-4h4zM174 152h12v4h4v4h-16z"/>
+<path fill="#f5e6bd" d="M46 60h4v4h-4zM206 60h4v4h-4zM46 132h4v4h-4zM206 132h4v4h-4z"/>
+</g>
+<g class="pixel-spark" fill="#ed713e"><path d="M24 32h4v8h8v4h-8v8h-4v-8h-8v-4h8zM220 16h4v8h8v4h-8v8h-4v-8h-8v-4h8z"/></g>
+<path fill="#57745b" d="M7 119h4v-8h12v4h-8v16H7v-4H3v-4h4zM240 49h4v-8h12v4h-8v16h-8v-4h-4v-4h4z"/>
+</svg><span class="art-stamp">100% GOOD FREQUENCIES</span>
+</div>
+</section>
+<div class="studio-shell">
+<div class="console-header"><span class="console-title"><i class="power-light"></i> THE CLIP STUDIO</span><span class="console-model">M–01 <span>STEREO MOMENT MAKER</span></span><div class="screw" aria-hidden="true">+</div></div>
 <section id="upload-view" class="workspace">
 <div class="upload-panel">
-<label id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Choose a podcast video"><input id="file" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" hidden><span class="upload-icon">↑</span><h3>Drop a video here</h3><p>or <span class="text-link">browse files</span></p><small>MP4, MOV or WebM</small></label>
-<div id="selected" hidden><video id="source-video" controls playsinline></video><div class="file-row"><div><strong id="filename"></strong><small id="filemeta"></small></div><button id="remove" class="text-button">Remove</button></div></div>
+<div class="channel-label"><span><b>01</b> LOAD YOUR EPISODE</span><span class="side-label">SIDE A</span></div>
+<label id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="Choose a podcast video"><input id="file" type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" hidden>
+<div class="screen-top"><span><i></i> AWAITING A GOOD CONVERSATION</span><span>◦ REC</span></div>
+<svg class="upload-pixel" viewBox="0 0 48 40" aria-hidden="true" shape-rendering="crispEdges"><path fill="currentColor" d="M8 4h32v4h4v24h-4v4H8v-4H4V8h4zm4 4v20h24V8zM0 32h8v4h32v-4h8v8H0z"/><path fill="currentColor" d="M22 10h4v4h4v4h-4v8h-4v-8h-4v-4h4z"/></svg>
+<h2>Drop a video. Find a gem.</h2><p>or <span class="text-link">browse your files</span></p>
+<div class="screen-bottom"><small>MP4 · MOV · WEBM</small><span class="waveform" data-wave="30" aria-hidden="true"></span><small>READY WHEN YOU ARE</small></div></label>
+<div id="selected" hidden><video id="source-video" controls playsinline></video><div class="file-row"><div><strong id="filename"></strong><small id="filemeta"></small></div><button id="remove" class="text-button">Remove ×</button></div></div>
 <p id="error" role="alert" class="error"></p>
-<div class="bottom-row"><button class="primary" id="generate" disabled>Generate clips</button><button id="demo" class="text-button">Try an example</button></div>
-<p class="prototype-note">Demo only. Videos stay on your device.</p></div>
+<div class="bottom-row"><button class="primary" id="generate" disabled><span>▶</span> Preview video workflow <span>↗</span></button><span class="preview-caption">VIDEO DEMO<br>NO EXPORT YET</span></div>
+</div>
+<aside class="transcript-panel"><div class="channel-label"><span><b>02</b> FIND THE MOMENTS</span><span class="side-label">SIDE B</span></div>
+<div class="mini-deck" aria-hidden="true"><div class="deck-label">MOMENT SELECTOR <span>●</span></div><div class="meter"><span>L</span><div class="waveform" data-wave="26"></div><span>R</span></div><div class="deck-bottom"><span>30–90 SEC / CUT</span><span class="knob"></span><span class="knob small"></span></div></div>
+<h2>A little ear for<br>the good stuff.</h2><p>Bring a transcript excerpt.<br>Find the moments worth keeping.</p>
+<label class="transcript-button" for="transcript"><span>＋ Choose a transcript</span><input id="transcript" type="file" accept=".json,.srt" aria-label="Choose a transcript excerpt"></label><span class="file-hint">SRT OR JSON · SHORT EXCERPTS</span>
+<button id="demo" class="text-button demo-button">No transcript? Try an example <span>↗</span></button>
+</aside>
 </section>
-<section id="processing-view" class="processing" hidden aria-live="polite"><h2 id="progress-title">Getting the transcript…</h2><div class="progress-track"><div id="progress-bar"></div></div><p class="prototype-note">Simulated processing</p><button id="cancel" class="text-button">Cancel</button></section>
-<section id="results-view" hidden><div class="results-heading"><h2>Clips</h2><button id="restart" class="text-button">New video</button></div><p class="prototype-note">Sample results. Video export is not connected yet.</p><div id="clips" class="clips"></div></section>
+<section id="processing-view" class="processing" hidden aria-live="polite"><p class="eyebrow">ON THE AIR / MOMENT SELECTOR</p><div class="processing-wave waveform" data-wave="45" aria-hidden="true"></div><h2 id="progress-title">Finding the good part…</h2><div class="progress-track"><div id="progress-bar"></div></div><p class="prototype-note"><span id="mode">Simulated processing</span></p><button id="cancel" class="text-button">■ Stop this session</button></section>
+<section id="results-view" hidden><div class="results-heading"><div><p class="eyebrow">FRESH FROM THE STUDIO</p><h2>Your little gems.</h2></div><button id="restart" class="text-button">↶ Start a new session</button></div><p class="prototype-note"><span id="result-note"></span></p><div id="clips" class="clips"></div></section>
+<div class="console-footer"><span><i class="power-light"></i> STAYS ON YOUR MACHINE</span><span class="footer-grill" aria-hidden="true"></span><span>MADE FOR THE GOOD PARTS <span class="orange">✳</span></span></div>
+</div>
+<div class="below-console"><p><span class="note-dot"></span> A WORK IN PROGRESS, JUST LIKE EVERY GREAT RECORD.</p><p>Transcript selection works locally. Video clipping is a demo.</p></div>
+<footer class="page-footer"><span>LESS SCRUBBING. MORE SHARING.</span><span>TAKE A MOMENT. <span class="orange">♫</span></span></footer>
 </main>
-<dialog id="details"><button id="close-dialog" class="close" aria-label="Close clip details">×</button><h2 id="detail-title"></h2><p id="detail-time" class="time"></p><blockquote id="detail-quote"></blockquote><p id="detail-reason"></p><p class="sample-notice">Example transcript</p></dialog>
+<dialog id="details"><button id="close-dialog" class="close" aria-label="Close clip details">×</button><p class="eyebrow">LINER NOTES / THE GOOD PART</p><h2 id="detail-title"></h2><p id="detail-time" class="time"></p><blockquote id="detail-quote"></blockquote><p id="detail-reason"></p><p class="sample-notice"><span id="quote-note"></span></p></dialog>
 <script src="app.js"></script></body></html>

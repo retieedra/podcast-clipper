@@ -1,0 +1,63 @@
+"""Loopback-only transcript selection server. No third-party packages."""
+import json, math, mimetypes, re, subprocess, threading
+from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+ROOT = Path(__file__).resolve().parent
+LOCK = threading.Lock()
+FILES = {'/':'index.html', '/index.html':'index.html', '/styles.css':'styles.css', '/app.js':'app.js', '/examples/editor-test.json':'examples/editor-test.json'}
+def select(rows):
+    if not isinstance(rows, list) or not rows or len(rows)>500:
+        raise ValueError("Use a timestamped transcript excerpt with 1–500 segments.")
+    lines = []
+    prev = 0
+    for i,r in enumerate(rows):
+        if not isinstance(r,dict): raise ValueError("Each segment needs start, end and text.")
+        a,b,t = (r.get(k) for k in ('start','end','text'))
+        if not all(type(v) in (int,float) and math.isfinite(v) for v in (a,b)) or not (prev<=a<b) or not isinstance(t,str) or not t.strip():
+            raise ValueError("Segments need ordered, non-overlapping times in seconds and nonempty text.")
+        prev=b
+        lines.append(f'S{i} [{a:g} to {b:g} sec]: {t}')
+    transcript='Select complete exchanges. S1-S4, for example, includes every segment from S1 through S4.\n'+'\n'.join(lines)
+    if len(transcript)>7500: raise ValueError("Use a shorter excerpt for this first prompt test (about 5 minutes).")
+    ranges=[f'S{i}-S{j}' for i in range(len(rows)) for j in range(i,len(rows)) if 30<=rows[j]['end']-rows[i]['start']<=90]
+    if not ranges: return {'clips':[]}
+    if len(ranges)>250: raise ValueError("Choose a shorter excerpt with fewer possible cuts.")
+    result=subprocess.run([str(ROOT/'.build/selector'),str(ROOT/'prompts/clip-editor-v1.txt')],input=json.dumps(dict(transcript=transcript,ranges=ranges)),text=True,capture_output=True,timeout=100)
+    if result.returncode: raise RuntimeError(result.stderr.strip()[:300] or "The local model could not complete the request.")
+    cuts=json.loads(result.stdout)['clips']
+    used=set(); valid=[]
+    for c in cuts[:3]:
+        if c['range'] not in ranges: continue
+        a,b=map(int,re.findall(r'\d+',c['range']))
+        if type(a)!=int or type(b)!=int or not 0<=a<=b<len(rows): continue
+        ids=set(range(a,b+1)); start,end=rows[a]['start'],rows[b]['end']
+        if ids & used or not 30<=end-start<=90: continue
+        used.update(ids)
+        valid.append(dict(title=c['title'],reason=c['payoff'],start=start,end=end,quote=' '.join(r['text'] for r in rows[a:b+1])))
+    return {'clips':valid}
+class Handler(BaseHTTPRequestHandler):
+    def send(self,code,data,kind='application/json'):
+        if not isinstance(data,bytes): data=json.dumps(data).encode()
+        self.send_response(code);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
+    def do_GET(self):
+        path=FILES.get(self.path.split('?')[0])
+        if not path: return self.send(404,{})
+        self.send(200,(ROOT/path).read_bytes(),mimetypes.guess_type(path)[0] or 'text/plain')
+    def do_POST(self):
+        if self.path!='/api/select': return self.send(404,{})
+        port=self.server.server_port
+        hosts={f'127.0.0.1:{port}',f'localhost:{port}'}
+        if self.headers.get('Host') not in hosts or self.headers.get('Origin') not in {None,*('http://'+h for h in hosts)}: return self.send(403,{})
+        if self.headers.get_content_type()!='application/json': return self.send(415,{})
+        if not LOCK.acquire(False): return self.send(429,{'error':'A selection is already running.'})
+        try:
+            size=int(self.headers.get('Content-Length',0))
+            if not 0<size<=200000: return self.send(413,{'error':'Choose a shorter transcript excerpt.'})
+            self.send(200,select(json.loads(self.rfile.read(size))))
+        except ValueError as e: self.send(400,{'error':str(e)})
+        except (OSError,RuntimeError,subprocess.TimeoutExpired,KeyError) as e: self.send(503,{'error':str(e)})
+        finally: LOCK.release()
+if __name__=='__main__':
+    (ROOT/'.build').mkdir(exist_ok=True)
+    subprocess.run(['swiftc','-parse-as-library',str(ROOT/'selector.swift'),'-o',str(ROOT/'.build/selector')],check=True)
+    ThreadingHTTPServer(('127.0.0.1',4173),Handler).serve_forever()

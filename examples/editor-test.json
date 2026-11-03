@@ -1,0 +1,8 @@
+[
+  {"start":0,"end":8,"text":"Host: Welcome back. Before we start, thanks to everyone who came to the meetup last week."},
+  {"start":8,"end":15,"text":"Host: Your dashboard showed twice as many demo requests. Why did you turn the campaign off?"},
+  {"start":15,"end":29,"text":"Guest: Because the form counted every submission as a demo. When we listened to the calls, most of the new people were students downloading a worksheet for class."},
+  {"start":29,"end":42,"text":"Guest: The ad promised a free template, and that is exactly who it attracted. We changed the headline to say book a walkthrough, and requests fell by half."},
+  {"start":42,"end":53,"text":"Guest: But the sales team had more conversations with buyers that week. For that campaign, fewer requests was actually a better result."},
+  {"start":53,"end":62,"text":"Host: Before we move on to hiring, a quick reminder that tickets are available for our next event."}
+]

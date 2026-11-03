@@ -1,26 +1,15 @@
-# Moment: podcast clipping UI prototype
+# Moment: podcast clip selection
 
-Proposed interface for the CP191 Finding the Right Moment project. A standalone, responsive HTML/CSS/JavaScript prototype with no build step.
+Run `python3 server.py` from this directory and open http://127.0.0.1:4173. Requires macOS 26, an available Apple Intelligence on-device model, and Swift command line tools. No API key, hosted endpoint, or package installation is needed on this Mac.
 
-## Open
+**Test prompt on example** runs a real model call on an invented marketing interview. To use your own material, select an SRT or JSON transcript excerpt. JSON uses an array of objects with start and end in seconds and text (see examples/editor-test.json). Use ordered non-overlapping cues. For this first integration use short excerpts: at most 7,500 formatted characters and 250 duration-valid ranges. No silent truncation.
 
-Open `index.html` in a browser, or run from this folder:
+The selector uses prompts/clip-editor-v1.txt as system instructions. It chooses structured source range IDs and the server maps them back to exact transcript timestamps and words. Invalid, overlapping, and out-of-duration ranges are discarded. Empty results are valid. No analytics, remote fonts, or external model calls.
 
-```sh
-python3 -m http.server 4173
-```
+Video selection still previews the original demo. Transcription and MP4 export are not implemented. A transcript selection is an edit decision, not a rendered clip.
 
-Then visit http://localhost:4173.
+## Studio interface, November 16
 
-## Included
+The local interface uses an original inline pixel cassette mascot, a two-channel tape-console layout, decorative waveform meters, and a green transcript-selection display. No remote assets or fonts are loaded. The layout stacks on phones, includes visible keyboard focus, and respects reduced-motion preferences. Waveform bars are decorative, not measurements of uploaded audio.
 
-- File picker and drag-and-drop video selection, type validation, local video preview, and removal.
-- Cancelable simulated processing: timestamped transcript, moment selection, automatic cutting.
-- A simple sample-results list with clip-detail dialogs.
-- Responsive layouts, keyboard interaction, and reduced-motion support.
-
-Files remain local. Nothing is uploaded, transcribed, analyzed, or exported. Sample text and timings are invented for interface demonstration and do not describe an actual podcast. Downloads are intentionally not active because no clips have been generated. Fonts load from Google Fonts with local fallbacks.
-
-## Connect the real workflow later
-
-Replace `runDemo()` and the `samples` array in `app.js` with an API job: video upload → external timestamped transcript → LLM moment selection → automatic video export. Return clip titles, source ranges, explanations, and video/download URLs. Keep service credentials on the backend. The UI has no manual boundary-adjustment step.
+The prior interface is preserved in `.history/pre-studio-redesign/`. Verified the example through the actual on-device selector, opened its clip details, and reset the session. Checked the phone and desktop layouts and JavaScript syntax. Video processing remains a simulation.
