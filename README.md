@@ -7,9 +7,3 @@ Run `python3 server.py` from this directory and open http://127.0.0.1:4173. Requ
 The selector uses prompts/clip-editor-v1.txt as system instructions. It chooses structured source range IDs and the server maps them back to exact transcript timestamps and words. Invalid, overlapping, and out-of-duration ranges are discarded. Empty results are valid. No analytics, remote fonts, or external model calls.
 
 Video selection still previews the original demo. Transcription and MP4 export are not implemented. A transcript selection is an edit decision, not a rendered clip.
-
-## Studio interface, November 16
-
-The local interface uses an original inline pixel cassette mascot, a two-channel tape-console layout, decorative waveform meters, and a green transcript-selection display. No remote assets or fonts are loaded. The layout stacks on phones, includes visible keyboard focus, and respects reduced-motion preferences. Waveform bars are decorative, not measurements of uploaded audio.
-
-The prior interface is preserved in `.history/pre-studio-redesign/`. Verified the example through the actual on-device selector, opened its clip details, and reset the session. Checked the phone and desktop layouts and JavaScript syntax. Video processing remains a simulation.
