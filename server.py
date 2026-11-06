@@ -40,9 +40,18 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(data,bytes): data=json.dumps(data).encode()
         self.send_response(code);self.send_header('Content-Type',kind);self.send_header('Content-Length',str(len(data)));self.send_header('Cache-Control','no-store');self.end_headers();self.wfile.write(data)
     def do_GET(self):
-        path=FILES.get(self.path.split('?')[0])
-        if not path: return self.send(404,{})
-        self.send(200,(ROOT/path).read_bytes(),mimetypes.guess_type(path)[0] or 'text/plain')
+        request_path=self.path.split('?')[0]
+        build=ROOT/'frontend'/'dist'
+        if request_path in ('/','/index.html') and (build/'index.html').is_file():
+            path=build/'index.html'
+        elif re.fullmatch(r'/assets/[A-Za-z0-9_.-]+',request_path):
+            path=build/request_path.lstrip('/')
+        else:
+            relative=FILES.get(request_path)
+            if not relative: return self.send(404,{})
+            path=ROOT/relative
+        if not path.is_file(): return self.send(404,{})
+        self.send(200,path.read_bytes(),mimetypes.guess_type(str(path))[0] or 'application/octet-stream')
     def do_POST(self):
         if self.path!='/api/select': return self.send(404,{})
         port=self.server.server_port

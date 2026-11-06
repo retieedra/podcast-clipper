@@ -7,3 +7,5 @@ node_modules/
 .build/
 __pycache__/
 .history/
+
+frontend/dist/
