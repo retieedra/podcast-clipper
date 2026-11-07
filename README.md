@@ -1,6 +1,6 @@
 # Moment: podcast clip selection
 
-Moment runs locally at http://127.0.0.1:4173. It uses React and shadcn components with light and dark themes, YouTube source entry, video/transcript input and previous sessions stored in this browser. The interface follows the supplied cyan, pink, lilac and yellow-green palette.
+Moment runs locally at http://127.0.0.1:4173. It uses React and shadcn components with light and dark themes, YouTube source entry, video/transcript input and previous sessions stored in this browser. The default interface is pure white, with one repeated pixel-cross motif in deeper teal, violet, magenta and olive shades. Crosses assemble on load, drift slowly and change color. The header pause control stops the artwork, and reduced-motion preferences disable the animation.
 
 ## Run
 
