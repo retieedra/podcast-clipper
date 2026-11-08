@@ -44,7 +44,7 @@ class Handler(BaseHTTPRequestHandler):
         build=ROOT/'frontend'/'dist'
         if request_path in ('/','/index.html') and (build/'index.html').is_file():
             path=build/'index.html'
-        elif re.fullmatch(r'/assets/[A-Za-z0-9_.-]+',request_path):
+        elif request_path in ('/art/pixel-wave.mp4','/art/pixel-wave.png') or re.fullmatch(r'/assets/[A-Za-z0-9_.-]+',request_path):
             path=build/request_path.lstrip('/')
         else:
             relative=FILES.get(request_path)
