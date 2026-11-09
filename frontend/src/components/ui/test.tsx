@@ -28,7 +28,7 @@ export function AsciiArt({ className, paused = false }: { className?: string; pa
   const target = canvas.current!, ctx = target.getContext('2d')!
   const sample = document.createElement('canvas'), reader = sample.getContext('2d', { willReadFrequently: true })!
   const poster = new Image(); poster.src = '/art/pixel-wave.png'
-  const cell = 8, palette = [[42,100,59],[169,140,24],[178,58,112]]
+  const cell = 9, palette = [[42,100,59],[169,140,24],[178,58,112]]
   let frame = 0, last = -1, width = 0, height = 0, cols = 0, rows = 0, dirty = true
   const resize = () => {
    width = target.clientWidth; height = target.clientHeight
@@ -53,12 +53,24 @@ export function AsciiArt({ className, paused = false }: { className?: string; pa
    ctx.clearRect(0, 0, width, height)
    for (let y=0;y<rows;y++) for (let x=0;x<cols;x++) {
     const i=(y*cols+x)*4, value=Math.max(pixels[i],pixels[i+1],pixels[i+2])/255
-    if (value < .095) continue
-    // Interleaved patches of all three colors, rather than a single tint per edge.
-    const index=((Math.floor(x/3)+Math.floor(y/4))%3+3)%3
-    const c=palette[index], strength=Math.min(1, Math.pow((value-.095)/.66,.7))
-    ctx.fillStyle=`rgba(${c.join(',')},${(.2+strength*.8).toFixed(3)})`
-    ctx.fillRect(x*cell, y*cell, cell-2, cell-2)
+    // Stable per-dot seeds prevent flickering as the wave moves.
+    const seed = ((Math.imul(x + 19, 374761393) ^ Math.imul(y + 37, 668265263)) >>> 0)
+    const noise = ((Math.imul(seed ^ (seed >>> 13), 1274126177) >>> 0) % 1009) / 1009
+    if (noise > .44 || value < .08) continue
+    const vertical = y * cell / height
+    // Reach toward the headline at the top, tapering to the margins below.
+    const reach = .31 + .69 * Math.exp(-Math.pow((vertical - .23) / .17, 2))
+    const inward = x * cell / width / reach
+    if (inward > 1) continue
+    const fade = Math.pow(Math.max(0, 1 - inward), .65)
+    // Blend the palette independently at every dot, without rectangular patches.
+    const tone = (x * .071 + y * .033 + noise * 1.7) % 3
+    const first = Math.floor(tone), blend = tone - first
+    const colorNoise = ((seed >>> 8) % 997) / 997
+    const c = palette[(first + (colorNoise < blend ? 1 : 0)) % 3]
+    const strength = Math.min(1, Math.pow((value-.08)/.48, .4))
+    ctx.fillStyle = `rgba(${c.join(',')},${((.3 + strength * .7) * fade).toFixed(3)})`
+    ctx.fillRect(x*cell, y*cell, 4, 4)
    }
    dirty=false
   }
