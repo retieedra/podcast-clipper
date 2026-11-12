@@ -28,7 +28,7 @@ export function AsciiArt({ className, paused = false }: { className?: string; pa
   const target = canvas.current!, ctx = target.getContext('2d')!
   const sample = document.createElement('canvas'), reader = sample.getContext('2d', { willReadFrequently: true })!
   const poster = new Image(); poster.src = '/art/pixel-wave.png'
-  const cell = 9, palette = [[15,145,65],[218,174,0],[217,30,111]]
+  const cell = 9, palette = [[0,155,55],[239,184,0],[235,0,100]]
   let frame = 0, last = -1, width = 0, height = 0, cols = 0, rows = 0, dirty = true
   const resize = () => {
    width = target.clientWidth; height = target.clientHeight
@@ -62,14 +62,14 @@ export function AsciiArt({ className, paused = false }: { className?: string; pa
     const reach = .31 + .69 * Math.exp(-Math.pow((vertical - .23) / .17, 2))
     const inward = x * cell / width / reach
     if (inward > 1) continue
-    const fade = Math.pow(Math.max(0, 1 - inward), .45)
+    const fade = Math.min(1, Math.max(0, 1 - inward) / .22)
     // Blend the palette independently at every dot, without rectangular patches.
     const tone = (x * .071 + y * .033 + noise * 1.7) % 3
     const first = Math.floor(tone), blend = tone - first
     const colorNoise = ((seed >>> 8) % 997) / 997
     const c = palette[(first + (colorNoise < blend ? 1 : 0)) % 3]
     const strength = Math.min(1, Math.pow((value-.08)/.48, .4))
-    ctx.fillStyle = `rgba(${c.join(',')},${((.65 + strength * .35) * fade).toFixed(3)})`
+    ctx.fillStyle = `rgba(${c.join(',')},${((.9 + strength * .1) * fade).toFixed(3)})`
     ctx.fillRect(x*cell, y*cell, 4, 4)
    }
    dirty=false
