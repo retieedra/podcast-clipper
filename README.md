@@ -4,27 +4,31 @@ Moment runs locally at http://127.0.0.1:4173. It uses React and shadcn component
 
 ## Run
 
-Requires macOS 26, an available Apple Intelligence on-device model, Swift command-line tools, Python 3 and Node.js.
+Requires macOS 26, an available Apple Intelligence on-device model, Swift command-line tools, Python 3.12 and Node.js. The Python dependencies include yt-dlp, FFmpeg through imageio-ffmpeg, and MLX Whisper. The first transcription downloads its model into `.data/models`.
 
 ```bash
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt
 cd frontend
 npm ci
 npm run build
 cd ..
-python3 server.py
+.venv/bin/python server.py
 ```
 
 The Python server serves the production build and the selection API on loopback. Without a build it serves the retained legacy interface. For development, keep Python running and run `npm run dev` inside `frontend` for the loopback Vite server on port 4174. Selection requests proxy to port 4173.
 
 ## Inputs and results
 
-- YouTube: validates and saves a video URL. Add a transcript to run selection. Automatic YouTube download and transcription are not connected.
-- Video: local preview with illustrative workflow results. The actual file is not persisted when reopening a session.
+- YouTube: retrieves captions and downloads the best available video, with local speech recognition when captions are unavailable. Restricted downloads return an error with the option to upload the file.
+- Video: uploads locally, transcribes with Whisper, selects moments and exports actual MP4 files. Job progress, cancellation and reopening previous results are supported.
 - Transcript: SRT or JSON excerpt with start/end seconds and text. Ordered, non-overlapping cues are required. The practice example runs a real model call on an invented marketing interview.
 
-The selector uses `prompts/clip-editor-v1.txt` and returns structured source range IDs. The server maps these to the original timestamps and words, rejecting invalid, overlapping or out-of-duration ranges. Empty results are valid. The first integration accepts at most 7,500 formatted characters and 250 duration-valid ranges, with no silent truncation.
+An optional moment preference field applies to all input types and is included in selection and ranking.
 
-Theme preferences and up to eight source/result sessions remain in browser-local storage. Clearing browser storage removes them. No analytics, remote fonts or external model calls are used. Transcription and MP4 export are not implemented, so a transcript selection is an edit decision rather than a rendered clip.
+The selector uses `prompts/clip-editor-v1.txt` and returns structured source range IDs. The server maps these to the original timestamps and words, rejecting invalid, overlapping or out-of-duration ranges. Empty results are valid. The transcript-only endpoint accepts at most 7,500 formatted transcript characters and 250 duration-valid ranges, with no silent truncation. Video jobs cover the full transcript in overlapping windows, then rank candidates using `prompts/rank-clips.txt`. The exact v1 prompt stays unchanged.
+
+Theme preferences and up to eight source/result sessions remain in browser-local storage. Clearing browser storage removes them. No analytics, remote fonts or external model calls are used. Videos, transcripts and exports persist in `.data`, separate from browser history. Exports preserve source dimensions and use H.264 CRF 17 with 256 kbps AAC audio. The supplied YouTube episode produced three 1080p clips, and an uploaded excerpt completed local transcription and export. Editorial boundaries still need refinement: some selected cuts begin or end mid-thought.
 
 ## Validation
 

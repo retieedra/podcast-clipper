@@ -9,3 +9,6 @@ __pycache__/
 .history/
 
 frontend/dist/
+
+.venv/
+.data/
