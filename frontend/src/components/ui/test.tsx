@@ -59,7 +59,7 @@ export function AsciiArt({ className, paused = false }: { className?: string; pa
     if (noise > .44 || value < .08) continue
     const vertical = y * cell / height
     // Reach toward the headline at the top, tapering to the margins below.
-    const reach = .31 + .69 * Math.exp(-Math.pow((vertical - .23) / .17, 2))
+    const reach = .90 + .10 * Math.exp(-Math.pow((vertical - .23) / .17, 2))
     const inward = x * cell / width / reach
     if (inward > 1) continue
     const fade = Math.min(1, Math.max(0, 1 - inward) / .22)
