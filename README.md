@@ -24,7 +24,7 @@ The Python server serves the production build and the selection API on loopback.
 - Video: uploads locally, transcribes with Whisper, selects moments and exports actual MP4 files. Job progress, cancellation and reopening previous results are supported.
 - Transcript: SRT or JSON excerpt with start/end seconds and text. Ordered, non-overlapping cues are required. The practice example runs a real model call on an invented marketing interview.
 
-An optional moment preference field applies to all input types and is included in selection and ranking.
+An optional moment preference field applies to all input types and is included in selection and ranking. Repeated YouTube URLs with the same preferences reuse available results or an active job, with an explicit Process again option. Session names hydrate from job metadata, and duplicate placeholders merge into their saved job. Processing artwork is unobstructed, with a separate fixed-pixel status indicator.
 
 The selector uses `prompts/clip-editor-v1.txt` and returns structured source range IDs. The server maps these to the original timestamps and words, rejecting invalid, overlapping or out-of-duration ranges. Empty results are valid. The transcript-only endpoint accepts at most 7,500 formatted transcript characters and 250 duration-valid ranges, with no silent truncation. Video jobs cover the full transcript in overlapping windows, then rank candidates using `prompts/rank-clips.txt`. The exact v1 prompt stays unchanged.
 

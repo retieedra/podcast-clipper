@@ -1,5 +1,8 @@
 import unittest
 import json
+import tempfile
+from pathlib import Path
+import video_pipeline as pipeline
 from unittest.mock import patch
 from types import SimpleNamespace
 import server
@@ -33,6 +36,14 @@ class PipelineTests(unittest.TestCase):
    self.assertEqual(model_input['ranges'],['S0-S0'])
    self.assertEqual(result['clips'][0]['quote'],rows[0]['text'])
   with self.assertRaises(ValueError):server.select(rows,focus='x'*501)
+ def test_reuse_requires_matching_preferences_and_available_media(self):
+  with tempfile.TemporaryDirectory() as root,patch.object(pipeline,'DATA',Path(root)),patch.object(pipeline,'JOBS',{}):
+   job=pipeline.create('youtube','Episode','https://www.youtube.com/watch?v=T8o96yHj0WU',focus='Advice')
+   clip=Path(root)/job['id']/'clip-1.mp4';clip.write_bytes(b'video')
+   pipeline.update(job,status='complete',clips=[{'video':f"/media/{job['id']}/clip-1.mp4"}])
+   self.assertEqual(pipeline.find_existing('https://youtu.be/T8o96yHj0WU','Advice')['id'],job['id'])
+   self.assertIsNone(pipeline.find_existing(job['url'],'Funny moments'))
+   clip.unlink();self.assertIsNone(pipeline.find_existing(job['url'],'Advice'))
  def test_empty_transcript_rejected(self):
   with self.assertRaises(RuntimeError):normalize([])
 

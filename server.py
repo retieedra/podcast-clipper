@@ -1,6 +1,6 @@
 """Loopback-only Moment API, background video jobs and local media delivery."""
 import json, math, mimetypes, re, subprocess, threading
-from urllib.parse import unquote
+from urllib.parse import unquote, parse_qs
 import video_pipeline as pipeline
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -50,6 +50,11 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed(): return self.send(403,{})
         request_path=self.path.split('?')[0]
+        if request_path=='/api/episodes':
+            try:
+                query=parse_qs(self.path.partition('?')[2]);job=pipeline.find_existing(query.get('url',[''])[0],query.get('focus',[''])[0])
+                return self.send(200,{'job':job})
+            except ValueError as e:return self.send(400,{'error':str(e)})
         match=re.fullmatch(r'/api/jobs/([a-f0-9]{32})',request_path)
         if match:
             job=pipeline.get(match[1]);return self.send(200 if job else 404,job or {})
@@ -126,8 +131,18 @@ class Handler(BaseHTTPRequestHandler):
             if self.path=='/api/jobs/youtube':
                 if not isinstance(data,dict) or not isinstance(data.get('url'),str):raise ValueError('Paste a YouTube link.')
                 vid,url=pipeline.youtube_url(data['url'])
-                job=pipeline.create('youtube','YouTube · '+vid,url,focus=pipeline.validate_focus(data.get('focus','')))
-                pipeline.start(job,select);return self.send(202,dict(job))
+                focus=pipeline.validate_focus(data.get('focus',''))
+                with pipeline.STATE_LOCK:
+                    existing=pipeline.find_existing(url,focus)
+                    if existing and not data.get('force'):return self.send(200,dict(existing,reused=True))
+                    title=existing['title'] if existing else 'Opening episode…'
+                    for metadata in (ROOT/'.data/youtube-cache'/f'{vid}-hq.json',ROOT/'.data/youtube-cache'/f'{vid}.json'):
+                        if metadata.is_file():
+                            try:title=json.loads(metadata.read_text()).get('title') or title;break
+                            except (ValueError,OSError):pass
+                    job=pipeline.create('youtube',title,url,focus=focus)
+                    pipeline.start(job,select)
+                return self.send(202,dict(job))
             if self.path!='/api/select':return self.send(404,{})
             if not pipeline.MODEL_LOCK.acquire(False):return self.send(429,{'error':'The model is processing another episode. Try again shortly.'})
             try:self.send(200,select(data.get('rows'),data.get('focus','')) if isinstance(data,dict) else select(data))

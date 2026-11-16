@@ -63,6 +63,18 @@ def get(job_id):
         JOBS[job_id]=job
         return dict(job)
 
+def find_existing(url, focus=''):
+    canonical=youtube_url(url)[1];focus=validate_focus(focus)
+    candidates=[]
+    for path in DATA.glob('*/job.json'):
+        try:
+            item=get(path.parent.name)
+            if not item or item.get('url')!=canonical or item.get('focus','').strip()!=focus:continue
+            if item['status']=='complete' and item.get('clips') and all((DATA/item['id']/Path(c['video']).name).is_file() for c in item['clips']):candidates.append(item)
+            elif item['status'] in ('queued','processing'):candidates.append(item)
+        except (ValueError,OSError,KeyError):continue
+    return max(candidates,key=lambda x:x.get('created',0)) if candidates else None
+
 def check(job):
     if job.get('cancelled'): raise Cancelled()
 
