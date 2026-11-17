@@ -39,6 +39,8 @@ export function AsciiArt({ className, paused = false }: { className?: string; pa
    sample.width = cols; sample.height = rows; dirty = true
   }
   const observer = new ResizeObserver(resize); observer.observe(target); resize()
+  const markDirty = () => { dirty = true }
+  window.addEventListener('scroll', markDirty, { passive: true })
   poster.onload = () => { dirty = true }
   const draw = () => {
    const movie = video.current!
@@ -50,6 +52,10 @@ export function AsciiArt({ className, paused = false }: { className?: string; pa
    const cropWidth = Math.min(sw, sh * width / height)
    reader.drawImage(source, (sw-cropWidth)/2, 0, cropWidth, sh, 0, 0, cols, rows)
    const pixels = reader.getImageData(0, 0, cols, rows).data
+   const bounds = target.getBoundingClientRect()
+   const mirrored = !!target.closest('.edge-wave-right')
+   const readingAreas = Array.from(document.querySelectorAll('.workspace,.processing,.results,.recent,.intro h1'))
+    .map(element => element.getBoundingClientRect()).filter(rect => rect.width && rect.height)
    ctx.clearRect(0, 0, width, height)
    for (let y=0;y<rows;y++) for (let x=0;x<cols;x++) {
     const i=(y*cols+x)*4, value=Math.max(pixels[i],pixels[i+1],pixels[i+2])/255
@@ -62,7 +68,21 @@ export function AsciiArt({ className, paused = false }: { className?: string; pa
     const reach = .90 + .10 * Math.exp(-Math.pow((vertical - .23) / .17, 2))
     const inward = x * cell / width / reach
     if (inward > 1) continue
-    const fade = Math.min(1, Math.max(0, 1 - inward) / .22)
+    const edgeFade = Math.min(1, Math.max(0, 1 - inward) / .22)
+    const screenX = mirrored ? bounds.right - x * cell - 2 : bounds.left + x * cell + 2
+    const screenY = bounds.top + y * cell + 2
+    // Feather opacity per square rather than hiding the artwork behind a hard panel edge.
+    // A gently varying falloff makes the transition organic without moving or blurring cells.
+    let readingFade = 1
+    for (const rect of readingAreas) {
+     const dx = Math.max(rect.left - screenX, 0, screenX - rect.right)
+     const dy = Math.max(rect.top - screenY, 0, screenY - rect.bottom)
+     const feather = 76 + 16 * Math.sin(screenY / 89) + 9 * Math.sin(screenY / 37)
+     const t = Math.min(1, Math.hypot(dx, dy) / feather)
+     readingFade = Math.min(readingFade, t * t * (3 - 2 * t))
+    }
+    const fade = edgeFade * readingFade
+    if (fade < .005) continue
     // Blend the palette independently at every dot, without rectangular patches.
     const tone = (x * .071 + y * .033 + noise * 1.7) % 3
     const first = Math.floor(tone), blend = tone - first
@@ -80,7 +100,7 @@ export function AsciiArt({ className, paused = false }: { className?: string; pa
    frame=requestAnimationFrame(tick)
   }
   frame=requestAnimationFrame(tick)
-  return () => { cancelAnimationFrame(frame);observer.disconnect();poster.onload=null }
+  return () => { cancelAnimationFrame(frame);observer.disconnect();window.removeEventListener('scroll', markDirty);poster.onload=null }
  }, [reduced, failed])
  return <div className={className} style={{width:'100%',height:'100%'}}>
   <video ref={video} src="/art/pixel-wave.mp4" poster="/art/pixel-wave.png" autoPlay={!paused&&!reduced} loop muted playsInline preload="auto" aria-hidden="true" onError={()=>setFailed(true)} style={{display:'none'}} />

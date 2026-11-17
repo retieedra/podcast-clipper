@@ -38,8 +38,8 @@ header{border-bottom:0;background:transparent}
 @media(max-width:900px){.edge-wave{width:34vw}.edge-wave-left{left:-9px}.edge-wave-right{right:-9px}}
 @media(max-width:600px){.edge-wave{width:27vw;mask-image:none}.edge-wave-left{left:-9px}.edge-wave-right{right:-9px}}
 /* Keep artwork outside the reading and input surfaces. */
-.workspace,.processing,.results,.recent{background:var(--page);box-shadow:0 0 10px 4px var(--page)}
-.intro h1{background:var(--page);box-shadow:0 0 8px 6px var(--page)}
+.workspace,.processing,.results,.recent{background:var(--page);box-shadow:none}
+.intro h1{background:var(--page);box-shadow:none}
 .workspace-topline>span:first-child{font-size:14px;font-weight:500;color:var(--text)}
 .field-label{font-size:14px;font-weight:600;color:var(--text)}
 .prototype-note{font-size:12px;color:var(--muted)}
