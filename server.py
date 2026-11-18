@@ -2,12 +2,16 @@
 import json, math, mimetypes, re, subprocess, threading
 from urllib.parse import unquote, parse_qs
 import video_pipeline as pipeline
+import local_config
+from openai_editor import generate
+from clip_boundaries import mark_boundaries, eligible_ranges
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 ROOT = Path(__file__).resolve().parent
 LOCK = threading.Lock()
 FILES = {'/':'index.html', '/index.html':'index.html', '/styles.css':'styles.css', '/app.js':'app.js', '/examples/editor-test.json':'examples/editor-test.json'}
 def select(rows, focus=''):
+    local_config.api_key()
     focus=pipeline.validate_focus(focus)
     if not isinstance(rows, list) or not rows or len(rows)>500:
         raise ValueError("Use a timestamped transcript excerpt with 1–500 segments.")
@@ -22,13 +26,12 @@ def select(rows, focus=''):
         lines.append(f'S{i} [{a:g} to {b:g} sec]: {t}')
     transcript='Select complete exchanges. S1-S4, for example, includes every segment from S1 through S4.\n'+'\n'.join(lines)
     if len(transcript)>7500: raise ValueError("Use a shorter excerpt for this first prompt test (about 5 minutes).")
-    ranges=[f'S{i}-S{j}' for i in range(len(rows)) for j in range(i,len(rows)) if 30<=rows[j]['end']-rows[i]['start']<=90]
+    rows=mark_boundaries(rows)
+    ranges=eligible_ranges(rows)
     if not ranges: return {'clips':[]}
     if len(ranges)>250: raise ValueError("Choose a shorter excerpt with fewer possible cuts.")
     transcript=pipeline.focus_context(focus)+transcript
-    result=subprocess.run([str(ROOT/'.build/selector'),str(ROOT/'prompts/clip-editor-v1.txt')],input=json.dumps(dict(transcript=transcript,ranges=ranges)),text=True,capture_output=True,timeout=100)
-    if result.returncode: raise RuntimeError(result.stderr.strip()[:300] or "The local model could not complete the request.")
-    cuts=json.loads(result.stdout)['clips']
+    cuts=generate((ROOT/'prompts/clip-editor-v1.txt').read_text(),transcript,ranges)
     used=set(); valid=[]
     for c in cuts[:3]:
         if c['range'] not in ranges: continue
@@ -37,7 +40,11 @@ def select(rows, focus=''):
         ids=set(range(a,b+1)); start,end=rows[a]['start'],rows[b]['end']
         if ids & used or not 30<=end-start<=90: continue
         used.update(ids)
-        valid.append(dict(title=c['title'],reason=c['payoff'],start=start,end=end,quote=' '.join(r['text'] for r in rows[a:b+1])))
+        valid.append(dict(title=c['title'],reason=c['payoff'],start=start,end=end,quote=' '.join(r['text'] for r in rows[a:b+1]),boundary_checked=True,context_before=rows[a].get('context_before',' '.join(r['text'] for r in rows[max(0,a-2):a])),context_after=rows[b].get('context_after',' '.join(r['text'] for r in rows[b+1:b+3]))))
+    if valid:
+        review=generate((ROOT/'prompts/clip-boundary-review-v2.txt').read_text(),json.dumps({f'C{i}':c for i,c in enumerate(valid)}),[f'C{i}' for i in range(len(valid))])
+        accepted={c['range'] for c in review}
+        valid=[c for i,c in enumerate(valid) if f'C{i}' in accepted]
     return {'clips':valid}
 class Handler(BaseHTTPRequestHandler):
     def send(self,code,data,kind='application/json'):
@@ -50,6 +57,10 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.allowed(): return self.send(403,{})
         request_path=self.path.split('?')[0]
+        if request_path=='/api/health':
+            try: local_config.api_key(); configured=True
+            except RuntimeError: configured=False
+            return self.send(200,{'service':'moment','ready':configured,'provider':'openai','model':local_config.model()})
         if request_path=='/api/episodes':
             try:
                 query=parse_qs(self.path.partition('?')[2]);job=pipeline.find_existing(query.get('url',[''])[0],query.get('focus',[''])[0])
@@ -106,6 +117,7 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         if not self.allowed(): return self.send(403,{})
         try:
+            local_config.api_key()
             size=int(self.headers.get('Content-Length',0))
             if self.path=='/api/jobs/upload':
                 name=Path(unquote(self.headers.get('X-Filename','video.mp4'))).name
@@ -150,6 +162,6 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:self.send(400,{'error':str(e)})
         except (OSError,RuntimeError,subprocess.TimeoutExpired,KeyError) as e:self.send(503,{'error':str(e)[:500]})
 if __name__=='__main__':
-    (ROOT/'.build').mkdir(exist_ok=True)
-    subprocess.run(['swiftc','-parse-as-library',str(ROOT/'selector.swift'),'-o',str(ROOT/'.build/selector')],check=True)
-    ThreadingHTTPServer(('127.0.0.1',4173),Handler).serve_forever()
+    port=local_config.port()
+    print(f'Moment is ready at http://127.0.0.1:{port}',flush=True)
+    ThreadingHTTPServer(('127.0.0.1',port),Handler).serve_forever()

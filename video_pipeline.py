@@ -8,6 +8,9 @@ import subprocess
 import threading
 import time
 import uuid
+import local_config
+from openai_editor import generate
+from clip_boundaries import VERSION, mark_boundaries
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
@@ -45,7 +48,7 @@ def focus_context(value):
     return ('Viewer preferences for selecting moments: '+json.dumps(value)+'. Prioritize these topics when present, using only the source transcript. Keep the required duration and range rules.\n\n') if value else ''
 
 def create(kind, title, url=None, focus=''):
-    job={'id':uuid.uuid4().hex,'kind':kind,'title':title,'url':url,'status':'queued','stage':'opening','message':'Opening your episode…','percent':0,'clips':[],'created':time.time(),'cancelled':False,'focus':validate_focus(focus)}
+    job={'id':uuid.uuid4().hex,'kind':kind,'title':title,'url':url,'status':'queued','stage':'opening','message':'Opening your episode…','percent':0,'clips':[],'created':time.time(),'cancelled':False,'focus':validate_focus(focus),'pipeline_version':VERSION,'model':local_config.model()}
     (DATA/job['id']).mkdir()
     with STATE_LOCK: JOBS[job['id']]=job
     update(job)
@@ -69,7 +72,7 @@ def find_existing(url, focus=''):
     for path in DATA.glob('*/job.json'):
         try:
             item=get(path.parent.name)
-            if not item or item.get('url')!=canonical or item.get('focus','').strip()!=focus:continue
+            if not item or item.get('pipeline_version')!=VERSION or item.get('model')!=local_config.model() or item.get('url')!=canonical or item.get('focus','').strip()!=focus:continue
             if item['status']=='complete' and item.get('clips') and all((DATA/item['id']/Path(c['video']).name).is_file() for c in item['clips']):candidates.append(item)
             elif item['status'] in ('queued','processing'):candidates.append(item)
         except (ValueError,OSError,KeyError):continue
@@ -115,7 +118,7 @@ def normalize(rows):
         start,end=float(r['start']),float(r['end'])
         text=html.unescape(re.sub(r'<[^>]+>','',r['text'])).strip()
         if text and math.isfinite(start) and math.isfinite(end) and 0<=start<end:
-            cleaned.append({'start':start,'end':end,'text':text})
+            cleaned.append(dict(r,start=start,end=end,text=text))
     cleaned.sort(key=lambda r:r['start'])
     result=[]
     for i,r in enumerate(cleaned):
@@ -127,12 +130,15 @@ def normalize(rows):
 def group_cues(rows):
     """Combine brief captions into readable spans without discarding any cue."""
     groups=[]; current=None
-    for r in rows:
-        if current and (r['start']-current['end']>3 or current['end']-current['start']>=12 or len(current['text'])>700):
+    for r in mark_boundaries(rows):
+        if current and (r['start']-current['end']>3 or (current['end']-current['start']>=12 and current['safe_end']) or len(current['text'])>700):
             groups.append(current);current=None
-        if current: current['end']=r['end'];current['text']+=' '+r['text']
+        if current: current['end']=r['end'];current['text']+=' '+r['text'];current['safe_end']=r['safe_end']
         else: current=dict(r)
     if current: groups.append(current)
+    for i,g in enumerate(groups):
+        g['context_before']=' '.join(r['text'] for r in groups[max(0,i-2):i])
+        g['context_after']=' '.join(r['text'] for r in groups[i+1:i+3])
     return groups
 
 def windows(rows):
@@ -147,14 +153,6 @@ def windows(rows):
         if i+len(batch)>=len(rows):break
         i+=max(1,len(batch)-4)
     return out
-
-def captions(vid):
-    from youtube_transcript_api import YouTubeTranscriptApi
-    tracks=YouTubeTranscriptApi().list(vid)
-    try:track=tracks.find_transcript(['en','en-US','en-GB'])
-    except Exception: track=next(iter(tracks))
-    fetched=track.fetch()
-    return normalize([{'start':r.start,'end':r.start+r.duration,'text':r.text} for r in fetched])
 
 def download(job):
     import yt_dlp
@@ -218,18 +216,18 @@ def choose(job, rows, selector):
         for c in choices:
             if not any(abs(c['start']-x['start'])<8 and abs(c['end']-x['end'])<8 for x in candidates):candidates.append(c)
     if not candidates:return []
-    # Rank candidate excerpts in small groups to respect the on-device context window.
+    # Rank complete candidate excerpts with OpenAI in bounded groups.
     while len(candidates)>3:
         winners=[]
         for offset in range(0,len(candidates),6):
             batch=candidates[offset:offset+6]
             if len(batch)<=3:winners.extend(batch);continue
             update(job,stage='select',message='Comparing the strongest moments…',percent=77)
-            body=focus_context(job.get('focus',''))+'\n\n'.join(f'C{i}: {c["title"]}\n{c["reason"]}\n{c["quote"][:850]}' for i,c in enumerate(batch))
+            body=focus_context(job.get('focus',''))+'\n\n'.join(f'C{i}: {c["title"]}\n{c["reason"]}\n{c["quote"]}' for i,c in enumerate(batch))
             with MODEL_LOCK:
-                result=command(job,[str(ROOT/'.build/selector'),str(ROOT/'prompts/rank-clips.txt')],timeout=150,stdin=json.dumps({'transcript':body,'ranges':[f'C{i}' for i in range(len(batch))]}))
-            ranks=json.loads(result)['clips'];seen=set()
-            for r in ranks:
+                ranks=generate((ROOT/'prompts/rank-clips.txt').read_text(),body,[f'C{i}' for i in range(len(batch))])
+            seen=set()
+            for r in ranks[:3]:
                 if re.fullmatch(r'C\d+',r['range']):
                     k=int(r['range'][1:])
                     if k<len(batch) and k not in seen:winners.append(batch[k]);seen.add(k)
@@ -243,6 +241,7 @@ def choose(job, rows, selector):
 def render(job, source, clips):
     result=[]
     for i,c in enumerate(clips):
+        if not c.get('boundary_checked'):raise RuntimeError('Clip boundaries were not checked. Please generate new clips.')
         check(job);update(job,stage='export',message=f'Creating clip {i+1} of {len(clips)}…',percent=80+int(i/max(1,len(clips))*19))
         name=f'clip-{i+1}.mp4';dest=DATA/job['id']/name
         command(job,[ffmpeg(),'-nostdin','-y','-ss',str(c['start']),'-i',str(source),'-t',str(c['end']-c['start']),'-map','0:v:0','-map','0:a:0?','-c:v','libx264','-preset','medium','-crf','17','-c:a','aac','-b:a','256k','-pix_fmt','yuv420p','-movflags','+faststart',str(dest)],timeout=600)
@@ -252,14 +251,11 @@ def render(job, source, clips):
 def run(job, selector, source=None):
     try:
         update(job,status='processing')
-        rows=None
+        local_config.api_key()
         if job['kind']=='youtube':
-            update(job,stage='transcript',message='Getting the YouTube transcript…',percent=4)
-            try:rows=captions(youtube_url(job['url'])[0]);update(job,transcript_source='YouTube captions')
-            except Exception as e:update(job,caption_error=type(e).__name__)
             source=download(job)
-        if rows is None:
-            rows=transcribe(job,source);update(job,transcript_source='Local speech recognition')
+        rows=transcribe(job,source)
+        update(job,transcript_source='Local Whisper with word timestamps')
         check(job)
         (DATA/job['id']/'transcript.json').write_text(json.dumps(rows,ensure_ascii=False))
         update(job,transcript_segments=len(rows),stage='select',percent=40,message='Finding complete moments…')
