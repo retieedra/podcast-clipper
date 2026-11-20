@@ -5,7 +5,7 @@ import { Input } from '@/components/ui/input'
 import { Tabs, TabsList, TabsTrigger, TabsContent } from '@/components/ui/tabs'
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { AsciiArt } from '@/components/ui/test'
-import { youtubeSource, parseSrt, clock } from './lib/source.js'
+import { youtubeSource, clock } from './lib/source.js'
 
 type Clip={title:string,time:string,duration:string,quote:string,reason:string,start?:number,end?:number,video?:string,download?:string}
 type Job={id:string,kind:string,title:string,url?:string,status:string,stage:string,message:string,percent:number,error?:string,thumbnail?:string,clips:Clip[],focus?:string,created?:number}
@@ -27,7 +27,7 @@ export default function App(){
  const [clips,setClips]=useState<Clip[]>([]),[detail,setDetail]=useState<Clip|null>(null),[job,setJob]=useState<Job|null>(null)
  const [focus,setFocus]=useState(''),[existing,setExisting]=useState<Job|null>(null)
  const [progress,setProgress]=useState('Opening your episode…'),[percent,setPercent]=useState(0)
- const videoInput=useRef<HTMLInputElement>(null),transcriptInput=useRef<HTMLInputElement>(null),abort=useRef<AbortController|null>(null),upload=useRef<XMLHttpRequest|null>(null),jobId=useRef<string|null>(null),video=useRef<HTMLVideoElement>(null)
+ const videoInput=useRef<HTMLInputElement>(null),abort=useRef<AbortController|null>(null),upload=useRef<XMLHttpRequest|null>(null),jobId=useRef<string|null>(null),video=useRef<HTMLVideoElement>(null)
  const runId=useRef(0),fileInputId='moment-video-file'
  useEffect(()=>{document.documentElement.dataset.theme=theme;document.documentElement.classList.toggle('dark',theme==='dark');try{localStorage.setItem('moment.theme.pixel',theme)}catch{}},[theme])
  useEffect(()=>{if(!file){setVideoUrl('');return}const u=URL.createObjectURL(file);setVideoUrl(u);return()=>URL.revokeObjectURL(u)},[file])
@@ -85,25 +85,13 @@ export default function App(){
    setActive(save({...session,jobId:data.id}));await watch(data.id,session,token,controller)
   }catch(e){if(!controller.signal.aborted)failure(e,token)}
  }
- async function selectTranscript(f?:File){
-  const {token,controller}=begin();setProgress('Reading the transcript…');const session=save({kind:f?'transcript':'example',title:f?f.name:'Practice interview · example'});setActive(session)
-  try{
-   if(f&&f.size>200000)throw Error('Choose a shorter transcript excerpt.')
-   const rows=f?(/\.srt$/i.test(f.name)?parseSrt(await f.text()):JSON.parse(await f.text())):await(await fetch('/examples/editor-test.json',{signal:controller.signal})).json()
-   setProgress('Finding complete moments…');setPercent(45)
-   const response=await fetch('/api/select',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({rows,focus:focus.trim()}),signal:controller.signal});const data=await response.json()
-   if(!response.ok)throw Error(data.error||'Selection failed.')
-   if(token!==runId.current)return
-   const items=formatClips(data.clips);setClips(items);setActive(save({...session,clips:items}));setView('results')
-  }catch(e){if(!controller.signal.aborted)failure(e,token)}
- }
  function cancel(){runId.current++;abort.current?.abort();upload.current?.abort();if(jobId.current)void fetch('/api/jobs/'+jobId.current,{method:'DELETE'});jobId.current=null;setView('upload')}
  function restart(){cancel();setActive(null);setFile(null);setUrl('');setExisting(null);setFocus('');setError('');setSource('youtube')}
  async function openSession(s:Session){
   if(view==='processing')cancel();setFocus(s.focus||'');setActive(s);setFile(null);setError('')
   if(Array.isArray(s.clips)){setClips(s.clips);setView('results')}
   else if(s.jobId){const {token,controller}=begin();setActive(s);try{await watch(s.jobId,s,token,controller)}catch(e){if(!controller.signal.aborted)failure(e,token)}}
-  else{setView('upload');setSource(s.kind==='video'?'video':s.kind==='youtube'?'youtube':'transcript');if(s.url)setUrl(s.url)}
+  else{setView('upload');setSource(s.kind==='video'?'video':'youtube');if(s.url)setUrl(s.url)}
   document.getElementById('workspace')?.scrollIntoView({behavior:'smooth',block:'start'})
  }
  function removeSession(id:string){setSessions(old=>{const next=old.filter(x=>x.id!==id);try{localStorage.setItem(key,JSON.stringify(next))}catch{setStorageError(true)}return next});if(active?.id===id)setActive(null)}
@@ -112,11 +100,11 @@ export default function App(){
  <header><a className="brand" href="/" aria-label="Moment home">moment<span>.</span></a><div className="header-actions"><a className="history-link" href="#recent">Previous sessions <ArrowUpRight size={13}/></a><Button variant="ghost" size="icon" className="theme-toggle" aria-label={theme==='light'?'Switch to dark theme':'Switch to light theme'} onClick={()=>setTheme(theme==='light'?'dark':'light')}>{theme==='light'?<Moon size={17}/>:<Sun size={17}/>}</Button></div></header>
  <main><div className={'intro'+(view!=='upload'?' intro-compact':'')}><div className="intro-copy"><h1>Find your next clip.</h1></div></div>
  <div id="workspace">
- {view==='upload'&&<section className="workspace"><div className="workspace-topline"><span>New session</span></div><Tabs value={source} onValueChange={v=>changeSource(String(v))}><TabsList className="source-tabs" aria-label="Source type"><TabsTrigger value="youtube">YouTube link</TabsTrigger><TabsTrigger value="video">Upload video</TabsTrigger><TabsTrigger value="transcript">Transcript</TabsTrigger></TabsList>
+ {view==='upload'&&<section className="workspace"><div className="workspace-topline"><span>New session</span></div><Tabs value={source} onValueChange={v=>changeSource(String(v))}><TabsList className="source-tabs" aria-label="Source type"><TabsTrigger value="youtube">YouTube link</TabsTrigger><TabsTrigger value="video">Upload video</TabsTrigger></TabsList>
  <div className="moment-focus"><label htmlFor="moment-focus">What moments are you looking for? <span>Optional</span></label><Input id="moment-focus" value={focus} onChange={e=>setFocus(e.target.value)} maxLength={500} placeholder="e.g. Surprising insights, practical advice, or funny moments" autoComplete="off"/></div>
  <TabsContent value="youtube" className="source-panel"><label htmlFor="youtube-url" className="field-label">YouTube video</label><form onSubmit={e=>void addLink(e)}><div className="url-field"><Play className="play-icon" size={20}/><Input id="youtube-url" className="url-input" type="url" placeholder="Paste a YouTube link" required value={url} onChange={e=>setUrl(e.target.value)} autoComplete="off"/><Button type="submit" className="primary">{existing?.status==='complete'?'Open clips':existing?'View progress':'Find clips'} <ArrowRight size={15}/></Button></div></form>{existing&&<div className="existing-episode"><div><strong>{existing.title}</strong><p>{existing.status==='complete'?'You already have clips from this episode.':'This episode is already processing.'}</p></div>{existing.status==='complete'&&<Button variant="link" className="text-button" onClick={()=>void addLink(undefined,true)}>Process again <ArrowRight size={13}/></Button>}</div>}</TabsContent>
  <TabsContent value="video" className="source-panel">{!file?<label htmlFor={fileInputId} className={'dropzone'+(dragging?' dragging':'')} tabIndex={0} role="button" aria-label="Choose a podcast video" onKeyDown={e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();videoInput.current?.click()}}} onDragOver={e=>{e.preventDefault();setDragging(true)}} onDragLeave={()=>setDragging(false)} onDrop={e=>{e.preventDefault();setDragging(false);selectVideo(e.dataTransfer.files[0])}}><input id={fileInputId} ref={videoInput} type="file" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.webm" hidden onChange={e=>selectVideo(e.target.files?.[0])}/><Upload className="upload-icon" size={28}/><h2>Drop your episode here</h2><p>or <span className="text-link">browse files</span></p><small>MP4 · MOV · WEBM</small></label>:<><video id="source-video" ref={video} src={videoUrl} controls playsInline/><div className="file-row"><div><strong>{file.name}</strong><small>{(file.size/1024/1024).toFixed(1)} MB</small></div><Button variant="link" className="text-button" onClick={()=>{setFile(null);setActive(null);setError('')}}>Remove</Button></div></>}<div className="bottom-row"><span/><Button className="primary" disabled={!file} onClick={processVideo}>Find clips <ArrowRight size={14}/></Button></div></TabsContent>
- <TabsContent value="transcript" className="source-panel"><h2>Upload a transcript</h2><p className="panel-description">Already have timestamps? Start here.</p><input ref={transcriptInput} type="file" accept=".srt,.json" hidden onChange={e=>{const f=e.target.files?.[0];e.target.value='';if(f)selectTranscript(f)}}/><Button className="secondary" onClick={()=>transcriptInput.current?.click()}>Choose SRT or JSON <ArrowUpRight size={14}/></Button><Button variant="link" className="text-button example-button" onClick={()=>selectTranscript()}>Try an example <ArrowRight size={14}/></Button></TabsContent></Tabs>
+</Tabs>
  <div className="workspace-footer"><span>30–90 seconds <span className="divider">/</span> Up to 3 moments</span></div>{error&&<div role="alert" className="error"><p>{error}</p><span>You can retry or choose another source.</span></div>}</section>}
  {view==='processing'&&<section className="processing job-processing" aria-busy="true">
   {job?.thumbnail&&<div className="processing-visual"><img src={job.thumbnail} alt="Podcast episode artwork"/></div>}
