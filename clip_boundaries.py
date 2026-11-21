@@ -1,6 +1,6 @@
 """Conservative textual boundary guards. These do not replace audio review."""
 import re
-VERSION = 'openai-word-boundaries-v2'
+VERSION = 'original-audio-progress-v3'
 
 def ends_sentence(text):
     text = text.strip().rstrip('\"\'”’)]}')

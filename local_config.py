@@ -32,6 +32,9 @@ def settings():
 def model():
     return settings().get('OPENAI_MODEL') or 'gpt-6.2-astra'
 
+def whisper_model():
+    return settings().get('WHISPER_MODEL') or 'mlx-community/whisper-base-mlx'
+
 def api_key():
     key = settings().get('OPENAI_API_KEY', '').strip()
     if not key or key in ('your_api_key_here', 'paste_your_key_here'):

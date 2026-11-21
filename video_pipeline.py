@@ -1,4 +1,4 @@
-"""Local video jobs: captions or speech recognition, selection, and actual MP4 cuts."""
+"""Local video jobs: original audio, Whisper, clip selection and MP4 exports."""
 import html
 import json
 import math
@@ -10,7 +10,8 @@ import time
 import uuid
 import local_config
 from openai_editor import generate
-from clip_boundaries import VERSION, mark_boundaries
+from clip_boundaries import VERSION, mark_boundaries, eligible_ranges
+from media_source import CACHE_VERSION, node_runtime, original_audio_formats, audio_details
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
@@ -20,6 +21,7 @@ DATA.mkdir(parents=True, exist_ok=True)
 JOBS = {}
 STATE_LOCK = threading.RLock()
 MODEL_LOCK = threading.Lock()
+TRANSCRIPTION_LOCK = threading.Lock()
 MAX_UPLOAD = 2 * 1024**3
 
 class Cancelled(Exception): pass
@@ -89,7 +91,7 @@ def cancel(job_id):
             update(job,cancelled=True,status='cancelled',message='Cancelled')
     return get(job_id)
 
-def command(job, args, timeout=900, stdin=None):
+def command(job, args, timeout=900, stdin=None, on_tick=None):
     check(job)
     with subprocess.Popen(args,stdin=subprocess.PIPE if stdin else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as proc:
         deadline=time.monotonic()+timeout
@@ -101,6 +103,8 @@ def command(job, args, timeout=900, stdin=None):
                     break
                 except subprocess.TimeoutExpired:
                     stdin=None
+                    if on_tick:
+                        on_tick()
                     if time.monotonic()>deadline: raise RuntimeError('This processing step took too long. Try again with a shorter video.')
             if proc.returncode: raise RuntimeError(err.strip()[-1200:] or 'The video could not be processed.')
             return out
@@ -159,7 +163,7 @@ def download(job):
     folder=DATA/job['id']
     vid=youtube_url(job['url'])[0]
     cache=ROOT/'.data/youtube-cache';cache.mkdir(exist_ok=True)
-    cached=cache/(vid+'-hq.mp4');meta=cache/(vid+'-hq.json')
+    cached=cache/f'{vid}-{CACHE_VERSION}.mp4';meta=cache/f'{vid}-{CACHE_VERSION}.json'
     try:
         import requests
         response=requests.get('https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg',timeout=12)
@@ -169,7 +173,7 @@ def download(job):
     except Exception:pass
     if cached.is_file() and meta.is_file():
         info=json.loads(meta.read_text())
-        update(job,title=info.get('title') or job['title'],duration=info.get('duration'),stage='download',message='Opening the downloaded episode…',percent=30)
+        update(job,title=info.get('title') or job['title'],duration=info.get('duration'),audio_track=info.get('audio_track'),stage='download',message='Opening the downloaded episode…',percent=30)
         return cached
     last=[0]
     def hook(d):
@@ -179,40 +183,88 @@ def download(job):
         total=d.get('total_bytes') or d.get('total_bytes_estimate') or 0
         frac=min(1,d.get('downloaded_bytes',0)/total) if total else 0
         update(job,stage='download',message='Downloading the episode…',percent=10+int(frac*20),download_percent=round(frac*100) if total else None)
-    node='/Users/retieedra/.cache/codex-runtimes/codex-primary-runtime/dependencies/node/bin/node'
+    node=node_runtime()
     opts={'noplaylist':True,'quiet':True,'no_warnings':True,'outtmpl':str(folder/'source.%(ext)s'),'format':'bestvideo+bestaudio/best','merge_output_format':'mp4','ffmpeg_location':ffmpeg(),'progress_hooks':[hook],'socket_timeout':30,'retries':2,'fragment_retries':2,'max_filesize':MAX_UPLOAD,'js_runtimes':{'node':{'path':node}}}
     with yt_dlp.YoutubeDL(opts) as ydl:
         info=json.loads(command(job,[str(ROOT/'.venv/bin/python'),'-m','yt_dlp','--no-playlist','--skip-download','--dump-single-json','--no-warnings','--js-runtimes','node:'+node,job['url']],timeout=120))
-        meta.write_text(json.dumps(ydl.sanitize_info(info)))
         if info.get('is_live'):raise RuntimeError('Use a finished video rather than a live stream.')
         if (info.get('duration') or 0)>4*3600:raise RuntimeError('Please use an episode shorter than four hours.')
+        info['formats']=original_audio_formats(info)
+        # Metadata extraction may contain a previously selected dubbed stream.
+        # Let the downloader select again from the original-language formats only.
+        for key in ('requested_formats','requested_downloads'):
+            info.pop(key,None)
         update(job,title=info.get('title') or job['title'],duration=info.get('duration'),percent=10,stage='download',message='Downloading the episode…')
-        ydl.process_ie_result(info,download=True)
+        info=ydl.process_ie_result(info,download=True)
+        track=audio_details(info)
+        update(job,audio_track=track)
     check(job)
     files=[p for p in folder.glob('source.*') if p.suffix in ('.mp4','.mkv','.webm','.mov')]
     if not files:raise RuntimeError('The video download did not produce a playable file.')
     source=max(files,key=lambda p:p.stat().st_size)
     # Reuse completed source downloads for future sessions from this same public video.
     import shutil
-    if source.suffix=='.mp4':shutil.copyfile(source,cached)
+    if source.suffix=='.mp4':
+        temporary=cached.with_suffix('.tmp')
+        shutil.copyfile(source,temporary)
+        temporary.replace(cached)
+        meta.write_text(json.dumps({'title':job['title'],'duration':job.get('duration'),'audio_track':track}))
     return source
 
 def transcribe(job, source):
-    update(job,stage='transcript',message='Transcribing the audio on this Mac…',percent=32)
+    update(job,stage='transcript',message='Preparing the audio…',percent=30)
     audio=DATA/job['id']/'audio.wav'
     command(job,[ffmpeg(),'-nostdin','-y','-i',str(source),'-vn','-ac','1','-ar','16000',str(audio)])
-    # Separate process permits cancellation and keeps model downloads out of the web thread.
-    result=command(job,[str(ROOT/'.venv/bin/python'),str(ROOT/'transcribe.py'),str(audio)],timeout=3600)
+    update(job,message='Waiting for the local transcription worker…')
+    while not TRANSCRIPTION_LOCK.acquire(timeout=.5):
+        check(job)
+    try:
+        check(job)
+        progress_file=DATA/job['id']/'transcription-progress.json'
+        progress_file.unlink(missing_ok=True)
+        started=time.monotonic()
+        last_update=[0]
+
+        def progress():
+            now=time.monotonic()
+            if now-last_update[0]<2:
+                return
+            last_update[0]=now
+            state=json.loads(progress_file.read_text()) if progress_file.exists() else {}
+            elapsed=int(now-started)
+            done,total=state.get('completed',0),state.get('total',0)
+            fraction=min(1,done/total) if total else 0
+            if total:
+                message=f'Transcribing audio: {int(done)//60}:{int(done)%60:02d} of {int(total)//60}:{int(total)%60:02d} ({round(fraction*100)}%)'
+            else:
+                message='Loading the speech model and reading the first audio segment…'
+            update(job,message=f'{message} · {elapsed//60}:{elapsed%60:02d} elapsed',percent=32+int(fraction*28),transcription=state)
+
+        args=[str(ROOT/'.venv/bin/python'),str(ROOT/'transcribe.py'),str(audio),'--progress',str(progress_file)]
+        language=(job.get('audio_track') or {}).get('language')
+        if language:
+            args.extend(['--language',language.split('-')[0]])
+        progress()
+        result=command(job,args,timeout=3600,on_tick=progress)
+        if progress_file.exists():
+            update(job,transcription=json.loads(progress_file.read_text()))
+    finally:
+        TRANSCRIPTION_LOCK.release()
     return normalize(json.loads(result))
 
 def choose(job, rows, selector):
     batches=windows(group_cues(rows));candidates=[]
+    diagnostics={'words':len(rows),'sections':len(batches),'eligible_ranges':[len(eligible_ranges(batch)) for batch in batches],'accepted_per_section':[]}
+    if not any(diagnostics['eligible_ranges']):
+        raise RuntimeError('The transcript has no usable sentence boundaries for 30–90 second clips. Check the source audio and try again.')
     for i,batch in enumerate(batches):
         check(job)
-        update(job,stage='select',message=f'Finding moments: section {i+1} of {len(batches)}…',percent=40+int(i/max(1,len(batches))*35),section=i+1,sections=len(batches))
+        update(job,stage='select',message=f'Finding moments: section {i+1} of {len(batches)}…',percent=60+int(i/max(1,len(batches))*18),section=i+1,sections=len(batches))
         with MODEL_LOCK:
             check(job)
             choices=selector(batch,focus=job.get('focus',''))['clips']
+        diagnostics['accepted_per_section'].append(len(choices))
+        (DATA/job['id']/'selection-diagnostics.json').write_text(json.dumps(diagnostics))
         for c in choices:
             if not any(abs(c['start']-x['start'])<8 and abs(c['end']-x['end'])<8 for x in candidates):candidates.append(c)
     if not candidates:return []
@@ -222,7 +274,7 @@ def choose(job, rows, selector):
         for offset in range(0,len(candidates),6):
             batch=candidates[offset:offset+6]
             if len(batch)<=3:winners.extend(batch);continue
-            update(job,stage='select',message='Comparing the strongest moments…',percent=77)
+            update(job,stage='select',message='Comparing the strongest moments…',percent=79)
             body=focus_context(job.get('focus',''))+'\n\n'.join(f'C{i}: {c["title"]}\n{c["reason"]}\n{c["quote"]}' for i,c in enumerate(batch))
             with MODEL_LOCK:
                 ranks=generate((ROOT/'prompts/rank-clips.txt').read_text(),body,[f'C{i}' for i in range(len(batch))])
@@ -258,7 +310,7 @@ def run(job, selector, source=None):
         update(job,transcript_source='Local Whisper with word timestamps')
         check(job)
         (DATA/job['id']/'transcript.json').write_text(json.dumps(rows,ensure_ascii=False))
-        update(job,transcript_segments=len(rows),stage='select',percent=40,message='Finding complete moments…')
+        update(job,transcript_segments=len(rows),stage='select',percent=60,message='Finding complete moments…')
         clips=choose(job,rows,selector)
         if not clips:
             update(job,status='complete',stage='done',percent=100,message='No complete 30–90 second moments were selected.',clips=[])
