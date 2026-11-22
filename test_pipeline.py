@@ -30,7 +30,7 @@ class PipelineTests(unittest.TestCase):
   rows=[{'start':0,'end':40,'text':'A complete conversation about practical advice.'}]
   answer=[{'range':'S0-S0','title':'Advice','payoff':'Practical'}]
   review=[{'range':'C0','title':'Advice','payoff':'Practical'}]
-  with patch('server.local_config.api_key',return_value='test'),patch('server.generate',side_effect=[answer,review]) as run:
+  with patch('server.local_config.api_key',return_value='test'),patch('clip_selection.generate',side_effect=[answer,review]) as run:
    result=server.select(rows,focus='Practical advice about marketing')
    model_input=run.call_args_list[0].args
    self.assertIn('Practical advice about marketing',model_input[1])

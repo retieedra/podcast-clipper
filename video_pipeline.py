@@ -1,4 +1,5 @@
 """Local video jobs: original audio, Whisper, clip selection and MP4 exports."""
+
 import html
 import json
 import math
@@ -11,12 +12,17 @@ import uuid
 import local_config
 from openai_editor import generate
 from clip_boundaries import VERSION, mark_boundaries, eligible_ranges
-from media_source import CACHE_VERSION, node_runtime, original_audio_formats, audio_details
+from media_source import (
+    CACHE_VERSION,
+    node_runtime,
+    original_audio_formats,
+    audio_details,
+)
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs
 
 ROOT = Path(__file__).resolve().parent
-DATA = ROOT / '.data' / 'jobs'
+DATA = ROOT / ".data" / "jobs"
 DATA.mkdir(parents=True, exist_ok=True)
 JOBS = {}
 STATE_LOCK = threading.RLock()
@@ -24,305 +30,666 @@ MODEL_LOCK = threading.Lock()
 TRANSCRIPTION_LOCK = threading.Lock()
 MAX_UPLOAD = 2 * 1024**3
 
-class Cancelled(Exception): pass
+
+class Cancelled(Exception):
+    pass
+
 
 def youtube_url(value):
     u = urlparse(value.strip())
-    host = (u.hostname or '').removeprefix('www.')
-    if u.scheme not in ('http','https') or u.username or u.password:
-        raise ValueError('Paste a YouTube video link.')
-    parts = u.path.strip('/').split('/')
-    vid = parts[0] if host == 'youtu.be' else (parse_qs(u.query).get('v',[''])[0] if u.path == '/watch' else parts[1] if len(parts)>1 and parts[0] in ('shorts','live','embed') else '') if host in ('youtube.com','m.youtube.com') else ''
-    if not re.fullmatch(r'[\w-]{11}',vid,flags=re.ASCII): raise ValueError('Use a YouTube video link, not a channel or playlist.')
-    return vid, 'https://www.youtube.com/watch?v='+vid
+    host = (u.hostname or "").removeprefix("www.")
+    if u.scheme not in ("http", "https") or u.username or u.password:
+        raise ValueError("Paste a YouTube video link.")
+    parts = u.path.strip("/").split("/")
+    vid = (
+        parts[0]
+        if host == "youtu.be"
+        else (
+            (
+                parse_qs(u.query).get("v", [""])[0]
+                if u.path == "/watch"
+                else (
+                    parts[1]
+                    if len(parts) > 1 and parts[0] in ("shorts", "live", "embed")
+                    else ""
+                )
+            )
+            if host in ("youtube.com", "m.youtube.com")
+            else ""
+        )
+    )
+    if not re.fullmatch(r"[\w-]{11}", vid, flags=re.ASCII):
+        raise ValueError("Use a YouTube video link, not a channel or playlist.")
+    return vid, "https://www.youtube.com/watch?v=" + vid
+
 
 def update(job, **fields):
     with STATE_LOCK:
         job.update(fields, updated=time.time())
-        target=DATA/job['id']/'job.json'
-        temp=target.with_suffix('.tmp');temp.write_text(json.dumps(job));temp.replace(target)
+        target = DATA / job["id"] / "job.json"
+        temp = target.with_suffix(".tmp")
+        temp.write_text(json.dumps(job))
+        temp.replace(target)
+
 
 def validate_focus(value):
-    if not isinstance(value,str) or len(value)>500:raise ValueError('Keep your moment preferences under 500 characters.')
+    if not isinstance(value, str) or len(value) > 500:
+        raise ValueError("Keep your moment preferences under 500 characters.")
     return value.strip()
 
-def focus_context(value):
-    return ('Viewer preferences for selecting moments: '+json.dumps(value)+'. Prioritize these topics when present, using only the source transcript. Keep the required duration and range rules.\n\n') if value else ''
 
-def create(kind, title, url=None, focus=''):
-    job={'id':uuid.uuid4().hex,'kind':kind,'title':title,'url':url,'status':'queued','stage':'opening','message':'Opening your episode…','percent':0,'clips':[],'created':time.time(),'cancelled':False,'focus':validate_focus(focus),'pipeline_version':VERSION,'model':local_config.model()}
-    (DATA/job['id']).mkdir()
-    with STATE_LOCK: JOBS[job['id']]=job
+def focus_context(value):
+    return (
+        (
+            "Viewer preferences for selecting moments: "
+            + json.dumps(value)
+            + ". Prioritize these topics when present, using only the source transcript. Keep the required duration and range rules.\n\n"
+        )
+        if value
+        else ""
+    )
+
+
+def create(kind, title, url=None, focus=""):
+    job = {
+        "id": uuid.uuid4().hex,
+        "kind": kind,
+        "title": title,
+        "url": url,
+        "status": "queued",
+        "stage": "opening",
+        "message": "Opening your episode…",
+        "percent": 0,
+        "clips": [],
+        "created": time.time(),
+        "cancelled": False,
+        "focus": validate_focus(focus),
+        "pipeline_version": VERSION,
+        "model": local_config.model(),
+    }
+    (DATA / job["id"]).mkdir()
+    with STATE_LOCK:
+        JOBS[job["id"]] = job
     update(job)
     return job
 
+
 def get(job_id):
-    if not re.fullmatch(r'[a-f0-9]{32}',job_id): return None
+    if not re.fullmatch(r"[a-f0-9]{32}", job_id):
+        return None
     with STATE_LOCK:
-        if job_id in JOBS: return dict(JOBS[job_id])
-        p=DATA/job_id/'job.json'
-        if not p.is_file(): return None
-        job=json.loads(p.read_text())
-        if job['status'] in ('queued','processing','uploading'):
-            job.update(status='error',message='Processing stopped when the local server restarted.',error='Processing stopped when the local server restarted. Please try again.')
-        JOBS[job_id]=job
+        if job_id in JOBS:
+            return dict(JOBS[job_id])
+        p = DATA / job_id / "job.json"
+        if not p.is_file():
+            return None
+        job = json.loads(p.read_text())
+        if job["status"] in ("queued", "processing", "uploading"):
+            job.update(
+                status="error",
+                message="Processing stopped when the local server restarted.",
+                error="Processing stopped when the local server restarted. Please try again.",
+            )
+        JOBS[job_id] = job
         return dict(job)
 
-def find_existing(url, focus=''):
-    canonical=youtube_url(url)[1];focus=validate_focus(focus)
-    candidates=[]
-    for path in DATA.glob('*/job.json'):
+
+def find_existing(url, focus=""):
+    canonical = youtube_url(url)[1]
+    focus = validate_focus(focus)
+    candidates = []
+    for path in DATA.glob("*/job.json"):
         try:
-            item=get(path.parent.name)
-            if not item or item.get('pipeline_version')!=VERSION or item.get('model')!=local_config.model() or item.get('url')!=canonical or item.get('focus','').strip()!=focus:continue
-            if item['status']=='complete' and item.get('clips') and all((DATA/item['id']/Path(c['video']).name).is_file() for c in item['clips']):candidates.append(item)
-            elif item['status'] in ('queued','processing'):candidates.append(item)
-        except (ValueError,OSError,KeyError):continue
-    return max(candidates,key=lambda x:x.get('created',0)) if candidates else None
+            item = get(path.parent.name)
+            if (
+                not item
+                or item.get("pipeline_version") != VERSION
+                or item.get("model") != local_config.model()
+                or item.get("url") != canonical
+                or item.get("focus", "").strip() != focus
+            ):
+                continue
+            if (
+                item["status"] == "complete"
+                and item.get("clips")
+                and all(
+                    (DATA / item["id"] / Path(c["video"]).name).is_file()
+                    for c in item["clips"]
+                )
+            ):
+                candidates.append(item)
+            elif item["status"] in ("queued", "processing"):
+                candidates.append(item)
+        except (ValueError, OSError, KeyError):
+            continue
+    return max(candidates, key=lambda x: x.get("created", 0)) if candidates else None
+
 
 def check(job):
-    if job.get('cancelled'): raise Cancelled()
+    if job.get("cancelled"):
+        raise Cancelled()
+
 
 def cancel(job_id):
     get(job_id)
     with STATE_LOCK:
-        job=JOBS.get(job_id)
-        if job and job['status'] not in ('complete','error','cancelled'):
-            update(job,cancelled=True,status='cancelled',message='Cancelled')
+        job = JOBS.get(job_id)
+        if job and job["status"] not in ("complete", "error", "cancelled"):
+            update(job, cancelled=True, status="cancelled", message="Cancelled")
     return get(job_id)
+
 
 def command(job, args, timeout=900, stdin=None, on_tick=None):
     check(job)
-    with subprocess.Popen(args,stdin=subprocess.PIPE if stdin else subprocess.DEVNULL,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True) as proc:
-        deadline=time.monotonic()+timeout
+    with subprocess.Popen(
+        args,
+        stdin=subprocess.PIPE if stdin else subprocess.DEVNULL,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    ) as proc:
+        deadline = time.monotonic() + timeout
         try:
             while True:
                 check(job)
                 try:
-                    out,err=proc.communicate(input=stdin,timeout=.5)
+                    out, err = proc.communicate(input=stdin, timeout=0.5)
                     break
                 except subprocess.TimeoutExpired:
-                    stdin=None
+                    stdin = None
                     if on_tick:
                         on_tick()
-                    if time.monotonic()>deadline: raise RuntimeError('This processing step took too long. Try again with a shorter video.')
-            if proc.returncode: raise RuntimeError(err.strip()[-1200:] or 'The video could not be processed.')
+                    if time.monotonic() > deadline:
+                        raise RuntimeError(
+                            "This processing step took too long. Try again with a shorter video."
+                        )
+            if proc.returncode:
+                raise RuntimeError(
+                    err.strip()[-1200:] or "The video could not be processed."
+                )
             return out
         except BaseException:
-            proc.kill();proc.communicate();raise
+            proc.kill()
+            proc.communicate()
+            raise
+
 
 def ffmpeg():
     import imageio_ffmpeg
+
     return imageio_ffmpeg.get_ffmpeg_exe()
+
 
 def normalize(rows):
     """Resolve overlapping caption cues while preserving source start times and words."""
-    cleaned=[]
+    cleaned = []
     for r in rows:
-        start,end=float(r['start']),float(r['end'])
-        text=html.unescape(re.sub(r'<[^>]+>','',r['text'])).strip()
-        if text and math.isfinite(start) and math.isfinite(end) and 0<=start<end:
-            cleaned.append(dict(r,start=start,end=end,text=text))
-    cleaned.sort(key=lambda r:r['start'])
-    result=[]
-    for i,r in enumerate(cleaned):
-        end=min(r['end'],cleaned[i+1]['start']) if i+1<len(cleaned) else r['end']
-        if end>r['start']: result.append(dict(r,end=end))
-    if not result: raise RuntimeError('No spoken transcript could be found in this video.')
+        start, end = float(r["start"]), float(r["end"])
+        text = html.unescape(re.sub(r"<[^>]+>", "", r["text"])).strip()
+        if text and math.isfinite(start) and math.isfinite(end) and 0 <= start < end:
+            cleaned.append(dict(r, start=start, end=end, text=text))
+    cleaned.sort(key=lambda r: r["start"])
+    result = []
+    for i, r in enumerate(cleaned):
+        end = (
+            min(r["end"], cleaned[i + 1]["start"]) if i + 1 < len(cleaned) else r["end"]
+        )
+        if end > r["start"]:
+            result.append(dict(r, end=end))
+    if not result:
+        raise RuntimeError("No spoken transcript could be found in this video.")
     return result
+
 
 def group_cues(rows):
     """Combine brief captions into readable spans without discarding any cue."""
-    groups=[]; current=None
+    groups = []
+    current = None
     for r in mark_boundaries(rows):
-        if current and (r['start']-current['end']>3 or (current['end']-current['start']>=12 and current['safe_end']) or len(current['text'])>700):
-            groups.append(current);current=None
-        if current: current['end']=r['end'];current['text']+=' '+r['text'];current['safe_end']=r['safe_end']
-        else: current=dict(r)
-    if current: groups.append(current)
-    for i,g in enumerate(groups):
-        g['context_before']=' '.join(r['text'] for r in groups[max(0,i-2):i])
-        g['context_after']=' '.join(r['text'] for r in groups[i+1:i+3])
+        if current and (
+            r["start"] - current["end"] > 3
+            or (current["end"] - current["start"] >= 12 and current["safe_end"])
+            or len(current["text"]) > 700
+        ):
+            groups.append(current)
+            current = None
+        if current:
+            current["end"] = r["end"]
+            current["text"] += " " + r["text"]
+            current["safe_end"] = r["safe_end"]
+        else:
+            current = dict(r)
+    if current:
+        groups.append(current)
+    for i, g in enumerate(groups):
+        g["context_before"] = " ".join(r["text"] for r in groups[max(0, i - 2) : i])
+        g["context_after"] = " ".join(r["text"] for r in groups[i + 1 : i + 3])
     return groups
 
+
 def windows(rows):
-    out=[];i=0
-    while i<len(rows):
-        batch=[];length=0
+    out = []
+    i = 0
+    while i < len(rows):
+        batch = []
+        length = 0
         for r in rows[i:]:
-            if batch and (length+len(r['text'])>4700 or len(batch)>=24):break
-            batch.append(r);length+=len(r['text'])+60
-        if not batch:break
+            if batch and (length + len(r["text"]) > 4700 or len(batch) >= 24):
+                break
+            batch.append(r)
+            length += len(r["text"]) + 60
+        if not batch:
+            break
         out.append(batch)
-        if i+len(batch)>=len(rows):break
-        i+=max(1,len(batch)-4)
+        if i + len(batch) >= len(rows):
+            break
+        i += max(1, len(batch) - 4)
     return out
+
 
 def download(job):
     import yt_dlp
-    folder=DATA/job['id']
-    vid=youtube_url(job['url'])[0]
-    cache=ROOT/'.data/youtube-cache';cache.mkdir(exist_ok=True)
-    cached=cache/f'{vid}-{CACHE_VERSION}.mp4';meta=cache/f'{vid}-{CACHE_VERSION}.json'
+
+    folder = DATA / job["id"]
+    vid = youtube_url(job["url"])[0]
+    cache = ROOT / ".data/youtube-cache"
+    cache.mkdir(exist_ok=True)
+    cached = cache / f"{vid}-{CACHE_VERSION}.mp4"
+    meta = cache / f"{vid}-{CACHE_VERSION}.json"
     try:
         import requests
-        response=requests.get('https://i.ytimg.com/vi/'+vid+'/hqdefault.jpg',timeout=12)
-        if response.ok and response.headers.get('Content-Type','').startswith('image/') and len(response.content)<5_000_000:
-            (folder/'poster.jpg').write_bytes(response.content)
-            update(job,thumbnail=f'/media/{job["id"]}/poster.jpg')
-    except Exception:pass
+
+        response = requests.get(
+            "https://i.ytimg.com/vi/" + vid + "/hqdefault.jpg", timeout=12
+        )
+        if (
+            response.ok
+            and response.headers.get("Content-Type", "").startswith("image/")
+            and len(response.content) < 5_000_000
+        ):
+            (folder / "poster.jpg").write_bytes(response.content)
+            update(job, thumbnail=f'/media/{job["id"]}/poster.jpg')
+    except Exception:
+        pass
     if cached.is_file() and meta.is_file():
-        info=json.loads(meta.read_text())
-        update(job,title=info.get('title') or job['title'],duration=info.get('duration'),audio_track=info.get('audio_track'),stage='download',message='Opening the downloaded episode…',percent=30)
+        info = json.loads(meta.read_text())
+        update(
+            job,
+            title=info.get("title") or job["title"],
+            duration=info.get("duration"),
+            audio_track=info.get("audio_track"),
+            stage="download",
+            message="Opening the downloaded episode…",
+            percent=30,
+        )
         return cached
-    last=[0]
+    last = [0]
+
     def hook(d):
         check(job)
-        if time.monotonic()-last[0]<.4:return
-        last[0]=time.monotonic()
-        total=d.get('total_bytes') or d.get('total_bytes_estimate') or 0
-        frac=min(1,d.get('downloaded_bytes',0)/total) if total else 0
-        update(job,stage='download',message='Downloading the episode…',percent=10+int(frac*20),download_percent=round(frac*100) if total else None)
-    node=node_runtime()
-    opts={'noplaylist':True,'quiet':True,'no_warnings':True,'outtmpl':str(folder/'source.%(ext)s'),'format':'bestvideo+bestaudio/best','merge_output_format':'mp4','ffmpeg_location':ffmpeg(),'progress_hooks':[hook],'socket_timeout':30,'retries':2,'fragment_retries':2,'max_filesize':MAX_UPLOAD,'js_runtimes':{'node':{'path':node}}}
+        if time.monotonic() - last[0] < 0.4:
+            return
+        last[0] = time.monotonic()
+        total = d.get("total_bytes") or d.get("total_bytes_estimate") or 0
+        frac = min(1, d.get("downloaded_bytes", 0) / total) if total else 0
+        update(
+            job,
+            stage="download",
+            message="Downloading the episode…",
+            percent=10 + int(frac * 20),
+            download_percent=round(frac * 100) if total else None,
+        )
+
+    node = node_runtime()
+    opts = {
+        "noplaylist": True,
+        "quiet": True,
+        "no_warnings": True,
+        "outtmpl": str(folder / "source.%(ext)s"),
+        "format": "bestvideo+bestaudio/best",
+        "merge_output_format": "mp4",
+        "ffmpeg_location": ffmpeg(),
+        "progress_hooks": [hook],
+        "socket_timeout": 30,
+        "retries": 2,
+        "fragment_retries": 2,
+        "max_filesize": MAX_UPLOAD,
+        "js_runtimes": {"node": {"path": node}},
+    }
     with yt_dlp.YoutubeDL(opts) as ydl:
-        info=json.loads(command(job,[str(ROOT/'.venv/bin/python'),'-m','yt_dlp','--no-playlist','--skip-download','--dump-single-json','--no-warnings','--js-runtimes','node:'+node,job['url']],timeout=120))
-        if info.get('is_live'):raise RuntimeError('Use a finished video rather than a live stream.')
-        if (info.get('duration') or 0)>4*3600:raise RuntimeError('Please use an episode shorter than four hours.')
-        info['formats']=original_audio_formats(info)
+        info = json.loads(
+            command(
+                job,
+                [
+                    str(ROOT / ".venv/bin/python"),
+                    "-m",
+                    "yt_dlp",
+                    "--no-playlist",
+                    "--skip-download",
+                    "--dump-single-json",
+                    "--no-warnings",
+                    "--js-runtimes",
+                    "node:" + node,
+                    job["url"],
+                ],
+                timeout=120,
+            )
+        )
+        if info.get("is_live"):
+            raise RuntimeError("Use a finished video rather than a live stream.")
+        if (info.get("duration") or 0) > 4 * 3600:
+            raise RuntimeError("Please use an episode shorter than four hours.")
+        info["formats"] = original_audio_formats(info)
         # Metadata extraction may contain a previously selected dubbed stream.
         # Let the downloader select again from the original-language formats only.
-        for key in ('requested_formats','requested_downloads'):
-            info.pop(key,None)
-        update(job,title=info.get('title') or job['title'],duration=info.get('duration'),percent=10,stage='download',message='Downloading the episode…')
-        info=ydl.process_ie_result(info,download=True)
-        track=audio_details(info)
-        update(job,audio_track=track)
+        for key in ("requested_formats", "requested_downloads"):
+            info.pop(key, None)
+        update(
+            job,
+            title=info.get("title") or job["title"],
+            duration=info.get("duration"),
+            percent=10,
+            stage="download",
+            message="Downloading the episode…",
+        )
+        info = ydl.process_ie_result(info, download=True)
+        track = audio_details(info)
+        update(job, audio_track=track)
     check(job)
-    files=[p for p in folder.glob('source.*') if p.suffix in ('.mp4','.mkv','.webm','.mov')]
-    if not files:raise RuntimeError('The video download did not produce a playable file.')
-    source=max(files,key=lambda p:p.stat().st_size)
+    files = [
+        p
+        for p in folder.glob("source.*")
+        if p.suffix in (".mp4", ".mkv", ".webm", ".mov")
+    ]
+    if not files:
+        raise RuntimeError("The video download did not produce a playable file.")
+    source = max(files, key=lambda p: p.stat().st_size)
     # Reuse completed source downloads for future sessions from this same public video.
     import shutil
-    if source.suffix=='.mp4':
-        temporary=cached.with_suffix('.tmp')
-        shutil.copyfile(source,temporary)
+
+    if source.suffix == ".mp4":
+        temporary = cached.with_suffix(".tmp")
+        shutil.copyfile(source, temporary)
         temporary.replace(cached)
-        meta.write_text(json.dumps({'title':job['title'],'duration':job.get('duration'),'audio_track':track}))
+        meta.write_text(
+            json.dumps(
+                {
+                    "title": job["title"],
+                    "duration": job.get("duration"),
+                    "audio_track": track,
+                }
+            )
+        )
     return source
 
+
 def transcribe(job, source):
-    update(job,stage='transcript',message='Preparing the audio…',percent=30)
-    audio=DATA/job['id']/'audio.wav'
-    command(job,[ffmpeg(),'-nostdin','-y','-i',str(source),'-vn','-ac','1','-ar','16000',str(audio)])
-    update(job,message='Waiting for the local transcription worker…')
-    while not TRANSCRIPTION_LOCK.acquire(timeout=.5):
+    update(job, stage="transcript", message="Preparing the audio…", percent=30)
+    audio = DATA / job["id"] / "audio.wav"
+    command(
+        job,
+        [
+            ffmpeg(),
+            "-nostdin",
+            "-y",
+            "-i",
+            str(source),
+            "-vn",
+            "-ac",
+            "1",
+            "-ar",
+            "16000",
+            str(audio),
+        ],
+    )
+    update(job, message="Waiting for the local transcription worker…")
+    while not TRANSCRIPTION_LOCK.acquire(timeout=0.5):
         check(job)
     try:
         check(job)
-        progress_file=DATA/job['id']/'transcription-progress.json'
+        progress_file = DATA / job["id"] / "transcription-progress.json"
         progress_file.unlink(missing_ok=True)
-        started=time.monotonic()
-        last_update=[0]
+        started = time.monotonic()
+        last_update = [0]
 
         def progress():
-            now=time.monotonic()
-            if now-last_update[0]<2:
+            now = time.monotonic()
+            if now - last_update[0] < 2:
                 return
-            last_update[0]=now
-            state=json.loads(progress_file.read_text()) if progress_file.exists() else {}
-            elapsed=int(now-started)
-            done,total=state.get('completed',0),state.get('total',0)
-            fraction=min(1,done/total) if total else 0
+            last_update[0] = now
+            state = (
+                json.loads(progress_file.read_text()) if progress_file.exists() else {}
+            )
+            elapsed = int(now - started)
+            done, total = state.get("completed", 0), state.get("total", 0)
+            fraction = min(1, done / total) if total else 0
             if total:
-                message=f'Transcribing audio: {int(done)//60}:{int(done)%60:02d} of {int(total)//60}:{int(total)%60:02d} ({round(fraction*100)}%)'
+                message = f"Transcribing audio: {int(done)//60}:{int(done)%60:02d} of {int(total)//60}:{int(total)%60:02d} ({round(fraction*100)}%)"
             else:
-                message='Loading the speech model and reading the first audio segment…'
-            update(job,message=f'{message} · {elapsed//60}:{elapsed%60:02d} elapsed',percent=32+int(fraction*28),transcription=state)
+                message = (
+                    "Loading the speech model and reading the first audio segment…"
+                )
+            update(
+                job,
+                message=f"{message} · {elapsed//60}:{elapsed%60:02d} elapsed",
+                percent=32 + int(fraction * 28),
+                transcription=state,
+            )
 
-        args=[str(ROOT/'.venv/bin/python'),str(ROOT/'transcribe.py'),str(audio),'--progress',str(progress_file)]
-        language=(job.get('audio_track') or {}).get('language')
+        args = [
+            str(ROOT / ".venv/bin/python"),
+            str(ROOT / "transcribe.py"),
+            str(audio),
+            "--progress",
+            str(progress_file),
+        ]
+        language = (job.get("audio_track") or {}).get("language")
         if language:
-            args.extend(['--language',language.split('-')[0]])
+            args.extend(["--language", language.split("-")[0]])
         progress()
-        result=command(job,args,timeout=3600,on_tick=progress)
+        result = command(job, args, timeout=3600, on_tick=progress)
         if progress_file.exists():
-            update(job,transcription=json.loads(progress_file.read_text()))
+            update(job, transcription=json.loads(progress_file.read_text()))
     finally:
         TRANSCRIPTION_LOCK.release()
     return normalize(json.loads(result))
 
+
 def choose(job, rows, selector):
-    batches=windows(group_cues(rows));candidates=[]
-    diagnostics={'words':len(rows),'sections':len(batches),'eligible_ranges':[len(eligible_ranges(batch)) for batch in batches],'accepted_per_section':[]}
-    if not any(diagnostics['eligible_ranges']):
-        raise RuntimeError('The transcript has no usable sentence boundaries for 30–90 second clips. Check the source audio and try again.')
-    for i,batch in enumerate(batches):
+    batches = windows(group_cues(rows))
+    candidates = []
+    diagnostics = {
+        "words": len(rows),
+        "sections": len(batches),
+        "eligible_ranges": [len(eligible_ranges(batch)) for batch in batches],
+        "accepted_per_section": [],
+    }
+    if not any(diagnostics["eligible_ranges"]):
+        raise RuntimeError(
+            "The transcript has no usable sentence boundaries for 30–90 second clips. Check the source audio and try again."
+        )
+    for i, batch in enumerate(batches):
         check(job)
-        update(job,stage='select',message=f'Finding moments: section {i+1} of {len(batches)}…',percent=60+int(i/max(1,len(batches))*18),section=i+1,sections=len(batches))
+        update(
+            job,
+            stage="select",
+            message=f"Finding moments: section {i+1} of {len(batches)}…",
+            percent=60 + int(i / max(1, len(batches)) * 18),
+            section=i + 1,
+            sections=len(batches),
+        )
         with MODEL_LOCK:
             check(job)
-            choices=selector(batch,focus=job.get('focus',''))['clips']
-        diagnostics['accepted_per_section'].append(len(choices))
-        (DATA/job['id']/'selection-diagnostics.json').write_text(json.dumps(diagnostics))
+            choices = selector(batch, focus=job.get("focus", ""))["clips"]
+        diagnostics["accepted_per_section"].append(len(choices))
+        (DATA / job["id"] / "selection-diagnostics.json").write_text(
+            json.dumps(diagnostics)
+        )
         for c in choices:
-            if not any(abs(c['start']-x['start'])<8 and abs(c['end']-x['end'])<8 for x in candidates):candidates.append(c)
-    if not candidates:return []
+            if not any(
+                abs(c["start"] - x["start"]) < 8 and abs(c["end"] - x["end"]) < 8
+                for x in candidates
+            ):
+                candidates.append(c)
+    if not candidates:
+        return []
     # Rank complete candidate excerpts with OpenAI in bounded groups.
-    while len(candidates)>3:
-        winners=[]
-        for offset in range(0,len(candidates),6):
-            batch=candidates[offset:offset+6]
-            if len(batch)<=3:winners.extend(batch);continue
-            update(job,stage='select',message='Comparing the strongest moments…',percent=79)
-            body=focus_context(job.get('focus',''))+'\n\n'.join(f'C{i}: {c["title"]}\n{c["reason"]}\n{c["quote"]}' for i,c in enumerate(batch))
+    while len(candidates) > 3:
+        winners = []
+        for offset in range(0, len(candidates), 6):
+            batch = candidates[offset : offset + 6]
+            if len(batch) <= 3:
+                winners.extend(batch)
+                continue
+            update(
+                job,
+                stage="select",
+                message="Comparing the strongest moments…",
+                percent=79,
+            )
+            body = focus_context(job.get("focus", "")) + "\n\n".join(
+                f'C{i}: {c["title"]}\n{c["reason"]}\n{c["quote"]}'
+                for i, c in enumerate(batch)
+            )
             with MODEL_LOCK:
-                ranks=generate((ROOT/'prompts/rank-clips.txt').read_text(),body,[f'C{i}' for i in range(len(batch))])
-            seen=set()
+                ranks = generate(
+                    (ROOT / "prompts/rank-clips.txt").read_text(),
+                    body,
+                    [f"C{i}" for i in range(len(batch))],
+                )
+            seen = set()
             for r in ranks[:3]:
-                if re.fullmatch(r'C\d+',r['range']):
-                    k=int(r['range'][1:])
-                    if k<len(batch) and k not in seen:winners.append(batch[k]);seen.add(k)
-        if not winners:raise RuntimeError('The model could not rank the selected moments.')
-        candidates=winners
-    selected=[]
+                if re.fullmatch(r"C\d+", r["range"]):
+                    k = int(r["range"][1:])
+                    if k < len(batch) and k not in seen:
+                        winners.append(batch[k])
+                        seen.add(k)
+        if not winners:
+            raise RuntimeError("The model could not rank the selected moments.")
+        candidates = winners
+    selected = []
     for c in candidates:
-        if not any(max(c['start'],x['start'])<min(c['end'],x['end']) for x in selected):selected.append(c)
+        if not any(
+            max(c["start"], x["start"]) < min(c["end"], x["end"]) for x in selected
+        ):
+            selected.append(c)
     return selected
 
+
 def render(job, source, clips):
-    result=[]
-    for i,c in enumerate(clips):
-        if not c.get('boundary_checked'):raise RuntimeError('Clip boundaries were not checked. Please generate new clips.')
-        check(job);update(job,stage='export',message=f'Creating clip {i+1} of {len(clips)}…',percent=80+int(i/max(1,len(clips))*19))
-        name=f'clip-{i+1}.mp4';dest=DATA/job['id']/name
-        command(job,[ffmpeg(),'-nostdin','-y','-ss',str(c['start']),'-i',str(source),'-t',str(c['end']-c['start']),'-map','0:v:0','-map','0:a:0?','-c:v','libx264','-preset','medium','-crf','17','-c:a','aac','-b:a','256k','-pix_fmt','yuv420p','-movflags','+faststart',str(dest)],timeout=600)
-        result.append(dict(c,video=f'/media/{job["id"]}/{name}',download=f'/media/{job["id"]}/{name}?download=1',bytes=dest.stat().st_size))
+    result = []
+    for i, c in enumerate(clips):
+        if not c.get("boundary_checked"):
+            raise RuntimeError(
+                "Clip boundaries were not checked. Please generate new clips."
+            )
+        check(job)
+        update(
+            job,
+            stage="export",
+            message=f"Creating clip {i+1} of {len(clips)}…",
+            percent=80 + int(i / max(1, len(clips)) * 19),
+        )
+        name = f"clip-{i+1}.mp4"
+        dest = DATA / job["id"] / name
+        command(
+            job,
+            [
+                ffmpeg(),
+                "-nostdin",
+                "-y",
+                "-ss",
+                str(c["start"]),
+                "-i",
+                str(source),
+                "-t",
+                str(c["end"] - c["start"]),
+                "-map",
+                "0:v:0",
+                "-map",
+                "0:a:0?",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-crf",
+                "17",
+                "-c:a",
+                "aac",
+                "-b:a",
+                "256k",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                str(dest),
+            ],
+            timeout=600,
+        )
+        result.append(
+            dict(
+                c,
+                video=f'/media/{job["id"]}/{name}',
+                download=f'/media/{job["id"]}/{name}?download=1',
+                bytes=dest.stat().st_size,
+            )
+        )
     return result
+
 
 def run(job, selector, source=None):
     try:
-        update(job,status='processing')
+        update(job, status="processing")
         local_config.api_key()
-        if job['kind']=='youtube':
-            source=download(job)
-        rows=transcribe(job,source)
-        update(job,transcript_source='Local Whisper with word timestamps')
+        if job["kind"] == "youtube":
+            source = download(job)
+        rows = transcribe(job, source)
+        update(job, transcript_source="Local Whisper with word timestamps")
         check(job)
-        (DATA/job['id']/'transcript.json').write_text(json.dumps(rows,ensure_ascii=False))
-        update(job,transcript_segments=len(rows),stage='select',percent=60,message='Finding complete moments…')
-        clips=choose(job,rows,selector)
+        (DATA / job["id"] / "transcript.json").write_text(
+            json.dumps(rows, ensure_ascii=False)
+        )
+        update(
+            job,
+            transcript_segments=len(rows),
+            stage="select",
+            percent=60,
+            message="Finding complete moments…",
+        )
+        clips = choose(job, rows, selector)
         if not clips:
-            update(job,status='complete',stage='done',percent=100,message='No complete 30–90 second moments were selected.',clips=[])
+            update(
+                job,
+                status="complete",
+                stage="done",
+                percent=100,
+                message="No complete 30–90 second moments were selected.",
+                clips=[],
+            )
             return
-        exported=render(job,source,clips)
-        update(job,status='complete',stage='done',message='Your clips are ready.',percent=100,clips=exported)
-    except Cancelled:update(job,status='cancelled',message='Cancelled')
+        exported = render(job, source, clips)
+        update(
+            job,
+            status="complete",
+            stage="done",
+            message="Your clips are ready.",
+            percent=100,
+            clips=exported,
+        )
+    except Cancelled:
+        update(job, status="cancelled", message="Cancelled")
     except Exception as e:
-        (DATA/job['id']/'error.txt').write_text(str(e))
-        message=str(e)
-        if 'Sign in' in message or 'confirm you' in message:message='YouTube could not provide this video for download. You can upload the video directly instead.'
-        update(job,status='error',error=message[:500],message='Could not finish this episode.')
+        (DATA / job["id"] / "error.txt").write_text(str(e))
+        message = str(e)
+        if "Sign in" in message or "confirm you" in message:
+            message = "YouTube could not provide this video for download. You can upload the video directly instead."
+        update(
+            job,
+            status="error",
+            error=message[:500],
+            message="Could not finish this episode.",
+        )
+
 
 def start(job, selector, source=None):
-    threading.Thread(target=run,args=(job,selector,source),daemon=True).start()
+    threading.Thread(target=run, args=(job, selector, source), daemon=True).start()

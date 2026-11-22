@@ -1,0 +1,2 @@
+# Optional development tools, separate from app runtime dependencies.
+black==26.10.1

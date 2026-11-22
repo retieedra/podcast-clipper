@@ -1,12 +1,22 @@
-# Moment: podcast clip selection
+# Moment
 
-Moment runs locally at http://127.0.0.1:4176. It uses React and shadcn components with light and dark themes, YouTube source entry, video uploads and previous sessions stored in this browser. The default interface is pure white with an open layout and small pixel waves around its edges. Every wave contains green, yellow and pink dots, with individually graded color and opacity. The wave reaches closer to the headline at the top and narrows toward the lower margins. There is no divider below the menu. The supplied 21st.dev video drives the motion, and a resolution-aware canvas redraws it as sparse 4px square dots on a 9px grid. Assets load from this computer. The dots use saturated green, yellow and pink at near-full opacity, fading only near the inner edge. Reduced-motion preferences use a static poster.
+A local app that turns a YouTube episode or uploaded video into up to three complete, 30–90 second clips. Runs at http://127.0.0.1:4176 and binds only to this computer.
 
-## Run
+## Start
 
-Requires an Apple Silicon Mac for local MLX Whisper, Python 3.12, Node.js, and an OpenAI API key. Apple Intelligence and Swift are no longer used in the active pipeline. The Python dependencies include yt-dlp, FFmpeg through imageio-ffmpeg, and MLX Whisper. The first transcription downloads its model into `.data/models`.
+Requires an Apple Silicon Mac, Python 3.12, Node.js and an OpenAI API key.
 
-Add your key to the local, Git-ignored `.env` file:
+```bash
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cd frontend
+npm ci
+cd ..
+cp .env.example .env  # first setup only, do not overwrite an existing key
+.venv/bin/python start_moment.py
+```
+
+Before starting, add your key to `.env`:
 
 ```dotenv
 OPENAI_API_KEY=your_api_key_here
@@ -15,41 +25,60 @@ MOMENT_PORT=4176
 WHISPER_MODEL=mlx-community/whisper-base-mlx
 ```
 
-The server rereads the key and model for each request, so saving the key does not require a restart. Changing the port requires restarting the server. Environment variables override `.env`. Double-click `Open Moment.command` or run `.venv/bin/python start_moment.py`. The key stays server-side and is never sent to the frontend.
+Double-click `Open Moment.command` for subsequent launches. The launcher builds the frontend when needed and reuses an already running Moment server. Logs are in `.data/server.log`. Key and model changes are read on each request, while a port change requires a restart. Environment variables override `.env`.
 
-For a fresh install:
+For UI development, run the Python server and `npm run dev` inside `frontend`. Vite uses loopback port 4174 and proxies to `MOMENT_PORT`.
+
+## Pipeline
+
+1. **Source:** yt-dlp downloads YouTube video with its original-language audio. Dubbed tracks are filtered before quality selection. Uploads use the supplied audio unchanged.
+2. **Transcript:** FFmpeg extracts 16 kHz mono audio. MLX Whisper runs locally and produces word timestamps. The first run downloads model weights into `.data/models`. Only one transcription worker runs at a time to avoid competing for the Mac's memory.
+3. **Progress:** Whisper reports how much audio it has decoded. The interface shows audio position, total duration and elapsed time. Loading the model and waiting for another job are separate states. Cancellation terminates the worker.
+4. **Selection:** the full transcript is covered in overlapping windows. OpenAI chooses eligible sentence ranges and checks their surrounding context, then ranks accepted candidates. The original `prompts/clip-editor-v1.txt` is preserved unchanged.
+5. **Export:** FFmpeg renders checked selections as MP4 files at the original dimensions, with H.264 CRF 17 and AAC audio. Clips can be previewed and downloaded in the app.
+
+A transcript without usable sentence boundaries returns an error, rather than a misleading successful empty session. A readable transcript may still yield fewer than three clips if none of the other candidates pass review. Word alignment and editorial checks reduce incomplete cuts but cannot guarantee perfect timing or judgment.
+
+## Code map
+
+| Path | Responsibility |
+| --- | --- |
+| `server.py` | Loopback HTTP API, input validation and local media delivery |
+| `video_pipeline.py` | Job state, cancellation and download/transcribe/select/export orchestration |
+| `media_source.py` | Original-language audio selection and Node.js discovery |
+| `transcribe.py` | Separate local Whisper process and progress snapshots |
+| `clip_selection.py` | Transcript validation, range selection and context review |
+| `clip_boundaries.py` | Sentence guards, eligible ranges and pipeline version |
+| `openai_editor.py` | Structured OpenAI requests and safe error messages |
+| `local_config.py` | Server-only settings from `.env` |
+| `frontend/src/` | React interface and browser-local session history |
+| `legacy/` | Earlier HTML and Apple-model experiments, not served or executed |
+
+## Local data and privacy
+
+`.env`, `.venv`, `.data`, dependency folders and frontend builds are Git-ignored. The server serves only explicitly allowed frontend and clip paths. It does not serve `.env` or the job directory as a file listing. Do not put the key in a frontend variable.
+
+Source audio, video, transcripts and exports stay in `.data`. Transcript excerpts, clip preferences and candidate text are sent to OpenAI for selection and review with `store: false`, and API calls can incur charges. Source media is not uploaded to OpenAI. There are no analytics or remote fonts.
+
+Each job has a `job.json`, `transcript.json`, `transcription-progress.json` and, after selection begins, `selection-diagnostics.json`. Failed jobs retain `error.txt`. Original-audio downloads use a versioned cache so older dubbed downloads cannot be reused accidentally. Completed clips are reused only for matching URLs, preferences, pipeline versions and OpenAI models. Up to eight sessions are stored in the browser.
+
+## Checks
 
 ```bash
-python3.12 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m unittest discover
 cd frontend
-npm ci
+npm test
+npx tsc --noEmit
 npm run build
-cd ..
-.venv/bin/python server.py
 ```
 
-The Python server serves the production build and the selection API on loopback. Without a build it serves the retained legacy interface. For development, keep Python running and run `npm run dev` inside `frontend` for the loopback Vite server on port 4174. Selection requests proxy to the MOMENT_PORT setting (4176 by default).
+Unit tests cover original versus dubbed audio, timestamp preservation, progress snapshots, subprocess cancellation, worker-lock release, unusable transcript errors, range boundaries, context review, cache reuse and redacted API failures. OpenAI transport is mocked in unit tests. A real episode run is a separate integration check.
 
-## Inputs and results
+Optional Python formatting:
 
-- YouTube: keeps the link input and downloads the best available video with yt-dlp, then transcribes its audio locally with Whisper word timestamps. It does not scrape YouTube captions or use Apify. Restricted downloads return an error with the option to upload the file.
-- Video: uploads locally, transcribes with Whisper, selects moments and exports actual MP4 files. Job progress, cancellation and reopening previous results are supported.
+```bash
+.venv/bin/pip install -r requirements-dev.txt
+.venv/bin/python -m black *.py
+```
 
-An optional moment preference field applies to all input types and is included in selection and ranking. Repeated YouTube URLs with the same preferences, pipeline version, and OpenAI model reuse available results or an active job, with an explicit Process again option. Session names hydrate from job metadata, and duplicate placeholders merge into their saved job. Processing artwork is unobstructed, with a separate fixed-pixel status indicator.
-
-The selector uses `prompts/clip-editor-v1.txt` and returns structured source range IDs. The server maps these to the original timestamps and words, rejecting invalid, overlapping or out-of-duration ranges. Empty results are valid. The internal transcript-only endpoint (used for API smoke tests, not shown as an input option) accepts at most 7,500 formatted transcript characters and 250 duration-valid ranges, with no silent truncation. Video jobs cover the full transcript in overlapping windows, then rank candidates using `prompts/rank-clips.txt`. The exact v1 prompt stays unchanged.
-
-Theme preferences and up to eight source/result sessions remain in browser-local storage. Clearing browser storage removes them. No analytics or remote fonts are used. Transcript excerpts, preferences, and candidate text are sent to OpenAI for selection, semantic boundary review, and ranking through the Responses API with `store: false`. Source video and audio remain local. Requests can incur OpenAI API charges. Videos, transcripts and exports persist in `.data`, separate from browser history. Exports preserve source dimensions and use H.264 CRF 17 with 256 kbps AAC audio. The supplied YouTube episode produced three 1080p clips, and an uploaded excerpt completed local transcription and export. New selections require sentence-ending boundaries and a separate OpenAI context review. Earlier Apple-model exports are not reused as new results. These guards reduce incomplete cuts but do not guarantee perfect ASR timing or editorial judgment. Preview clips before using them.
-
-## Validation
-
-Run `npm test`, `npx tsc --noEmit` and `npm run build` inside `frontend`. The source tests cover valid YouTube URLs, spoofed domains, multiline SRT cues and malformed timestamps. Desktop/mobile layouts, both themes, source persistence and a real model result dialog were also checked in the browser.
-
-UI components were generated with shadcn using its Base UI variant. Reference: https://ui.shadcn.com/docs/installation/vite.
-
-## OpenAI integration validation
-
-Run `.venv/bin/python -m unittest test_pipeline test_openai_editor`. Tests mock the OpenAI HTTP transport, cover missing/changed keys, redacted errors, refusals and incomplete/invalid outputs, sentence boundaries, contextual rejection, and stale result reuse. A real OpenAI call and editorial comparison require your configured API key and are not implied by these tests.
-
-API reference: https://developers.openai.com/api/docs/guides/structured-outputs
+The internal `/api/select` endpoint and `examples/editor-test.json` support focused smoke tests. They are not additional input modes in the interface.
