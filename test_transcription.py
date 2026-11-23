@@ -38,6 +38,9 @@ class TranscriptionTests(unittest.TestCase):
     def test_single_unlabelled_audio_remains_supported(self):
         audio = dict(format_id="18", acodec="aac", vcodec="h264")
         self.assertEqual(original_audio_formats({"formats": [audio]}), [audio])
+        self.assertEqual(
+            original_audio_formats({"language": "en", "formats": [audio]}), [audio]
+        )
 
     def test_ambiguous_languages_do_not_silently_pick_a_dub(self):
         formats = [

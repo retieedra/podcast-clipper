@@ -36,15 +36,24 @@ def original_audio_formats(info):
     if not languages and info.get("language"):
         languages = {info["language"]}
     language_roots = {lang.split("-")[0] for lang in languages}
+    original_ids = {f["format_id"] for f in originals}
+    known = {f.get("language") for f in audio if f.get("language")}
     if language_roots:
         allowed = [
             f
             for f in audio
-            if (f.get("language") or "").split("-")[0] in language_roots
+            if (
+                f["format_id"] in original_ids
+                or (f.get("language") or "").split("-")[0] in language_roots
+            )
             and "dubbed" not in (f.get("format_note") or "").lower()
         ]
+        # Single-language videos may label the page but omit stream languages.
+        if not allowed and not known:
+            allowed = [
+                f for f in audio if "dubbed" not in (f.get("format_note") or "").lower()
+            ]
     else:
-        known = {f.get("language") for f in audio if f.get("language")}
         if len(known) > 1:
             raise RuntimeError(
                 "The original audio track could not be identified. Upload the original video instead."
