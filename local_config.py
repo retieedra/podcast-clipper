@@ -33,7 +33,7 @@ def settings():
 
 
 def model():
-    return settings().get("OPENAI_MODEL") or "gpt-6.2-astra"
+    return settings().get("OPENAI_MODEL") or "gpt-6.2-sol"
 
 
 def whisper_model():

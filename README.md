@@ -20,7 +20,7 @@ Before starting, add your key to `.env`:
 
 ```dotenv
 OPENAI_API_KEY=your_api_key_here
-OPENAI_MODEL=gpt-6.2-astra
+OPENAI_MODEL=gpt-6.2-sol
 MOMENT_PORT=4176
 WHISPER_MODEL=mlx-community/whisper-base-mlx
 ```
