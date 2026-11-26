@@ -64,7 +64,7 @@ class Handler(BaseHTTPRequestHandler):
             job = pipeline.get(match[1])
             return self.send(200 if job else 404, job or {})
         media = re.fullmatch(
-            r"/media/([a-f0-9]{32})/(clip-[1-3]\.mp4|poster\.jpg)", request_path
+            r"/media/([a-f0-9]{32})/(clip-[1-5]\.mp4|poster\.jpg)", request_path
         )
         if media:
             path = pipeline.DATA / media[1] / media[2]
@@ -232,7 +232,32 @@ class Handler(BaseHTTPRequestHandler):
                                 break
                             except (ValueError, OSError):
                                 pass
+                    transcript_from = data.get("reuse_transcript_from")
+                    if transcript_from:
+                        prior = (
+                            pipeline.get(transcript_from)
+                            if isinstance(transcript_from, str)
+                            else None
+                        )
+                        if (
+                            not prior
+                            or prior.get("url") != url
+                            or not prior.get("audio_track")
+                            or not (
+                                pipeline.DATA / transcript_from / "transcript.json"
+                            ).is_file()
+                            or not (
+                                ROOT
+                                / ".data/youtube-cache"
+                                / f"{vid}-{pipeline.CACHE_VERSION}.mp4"
+                            ).is_file()
+                        ):
+                            raise ValueError(
+                                "A verified transcript and original source are required for this retry."
+                            )
                     job = pipeline.create("youtube", title, url, focus=focus)
+                    if transcript_from:
+                        pipeline.update(job, transcript_from=transcript_from)
                     pipeline.start(job, select)
                 return self.send(202, dict(job))
             if self.path != "/api/select":

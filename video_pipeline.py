@@ -11,6 +11,7 @@ import time
 import uuid
 import local_config
 from openai_editor import generate
+from editorial_refinement import MAX_CLIPS, diverse_set, refine_clips
 from clip_boundaries import VERSION, mark_boundaries, eligible_ranges
 from media_source import (
     CACHE_VERSION,
@@ -248,7 +249,7 @@ def group_cues(rows):
     for r in mark_boundaries(rows):
         if current and (
             r["start"] - current["end"] > 3
-            or (current["end"] - current["start"] >= 12 and current["safe_end"])
+            or current["safe_end"]
             or len(current["text"]) > 700
         ):
             groups.append(current)
@@ -520,7 +521,7 @@ def choose(job, rows, selector):
         )
         with MODEL_LOCK:
             check(job)
-            choices = selector(batch, focus=job.get("focus", ""))["clips"]
+            choices = selector(batch, focus=job.get("focus", ""), review=False)["clips"]
         diagnostics["accepted_per_section"].append(len(choices))
         (DATA / job["id"] / "selection-diagnostics.json").write_text(
             json.dumps(diagnostics)
@@ -533,12 +534,14 @@ def choose(job, rows, selector):
                 candidates.append(c)
     if not candidates:
         return []
-    # Rank complete candidate excerpts with OpenAI in bounded groups.
-    while len(candidates) > 3:
+    pool = list(candidates)
+    (DATA / job["id"] / "candidates.json").write_text(json.dumps(pool))
+    # Rank candidates in bounded groups while preserving useful formats.
+    while len(candidates) > MAX_CLIPS:
         winners = []
-        for offset in range(0, len(candidates), 6):
-            batch = candidates[offset : offset + 6]
-            if len(batch) <= 3:
+        for offset in range(0, len(candidates), 10):
+            batch = candidates[offset : offset + 10]
+            if len(batch) <= MAX_CLIPS:
                 winners.extend(batch)
                 continue
             update(
@@ -548,7 +551,7 @@ def choose(job, rows, selector):
                 percent=79,
             )
             body = focus_context(job.get("focus", "")) + "\n\n".join(
-                f'C{i}: {c["title"]}\n{c["reason"]}\n{c["quote"]}'
+                f'C{i}: {c["title"]} | {c["end"]-c["start"]:.1f} seconds | {c.get("format")} | {c.get("angle")}\n{c["reason"]}\n{c["quote"]}'
                 for i, c in enumerate(batch)
             )
             with MODEL_LOCK:
@@ -556,9 +559,10 @@ def choose(job, rows, selector):
                     (ROOT / "prompts/rank-clips.txt").read_text(),
                     body,
                     [f"C{i}" for i in range(len(batch))],
+                    max_clips=MAX_CLIPS,
                 )
             seen = set()
-            for r in ranks[:3]:
+            for r in ranks[:MAX_CLIPS]:
                 if re.fullmatch(r"C\d+", r["range"]):
                     k = int(r["range"][1:])
                     if k < len(batch) and k not in seen:
@@ -567,12 +571,20 @@ def choose(job, rows, selector):
         if not winners:
             raise RuntimeError("The model could not rank the selected moments.")
         candidates = winners
-    selected = []
-    for c in candidates:
-        if not any(
-            max(c["start"], x["start"]) < min(c["end"], x["end"]) for x in selected
-        ):
-            selected.append(c)
+    selected = diverse_set(candidates, pool)
+
+    def refinement_progress(index, total):
+        check(job)
+        update(
+            job,
+            stage="select",
+            message=f"Finishing the thought: clip {index+1} of {total}…",
+            percent=79,
+        )
+
+    with MODEL_LOCK:
+        selected = refine_clips(rows, selected, progress=refinement_progress)
+    (DATA / job["id"] / "selected-clips.json").write_text(json.dumps(selected))
     return selected
 
 
@@ -643,7 +655,14 @@ def run(job, selector, source=None):
         local_config.api_key()
         if job["kind"] == "youtube":
             source = download(job)
-        rows = transcribe(job, source)
+        transcript_from = job.get("transcript_from")
+        if transcript_from:
+            rows = normalize(
+                json.loads((DATA / transcript_from / "transcript.json").read_text())
+            )
+            update(job, message="Reusing the verified local transcript…", percent=60)
+        else:
+            rows = transcribe(job, source)
         update(job, transcript_source="Local Whisper with word timestamps")
         check(job)
         (DATA / job["id"] / "transcript.json").write_text(

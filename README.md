@@ -1,6 +1,6 @@
 # Moment
 
-A local app that turns a YouTube episode or uploaded video into up to three complete, 30–90 second clips. Runs at http://127.0.0.1:4176 and binds only to this computer.
+A local app that turns a YouTube episode or uploaded video into up to five complete, 30–90 second clips. Runs at http://127.0.0.1:4176 and binds only to this computer.
 
 ## Start
 
@@ -34,10 +34,10 @@ For UI development, run the Python server and `npm run dev` inside `frontend`. V
 1. **Source:** yt-dlp downloads YouTube video with its original-language audio. Dubbed tracks are filtered before quality selection. Uploads use the supplied audio unchanged.
 2. **Transcript:** FFmpeg extracts 16 kHz mono audio. MLX Whisper runs locally and produces word timestamps. The first run downloads model weights into `.data/models`. Only one transcription worker runs at a time to avoid competing for the Mac's memory.
 3. **Progress:** Whisper reports how much audio it has decoded. The interface shows audio position, total duration and elapsed time. Loading the model and waiting for another job are separate states. Cancellation terminates the worker.
-4. **Selection:** the full transcript is covered in overlapping windows. OpenAI chooses eligible sentence ranges and checks their surrounding context, then ranks accepted candidates. The original `prompts/clip-editor-v1.txt` is preserved unchanged.
+4. **Selection:** the full transcript is covered in overlapping windows. OpenAI chooses eligible sentence ranges and checks their surrounding context, then ranks accepted candidates. The active `prompts/clip-editor-v3.txt` asks for a varied set: one concise 30–45 second clip, mostly fuller 45–90 second clips, a meaningful question-and-answer exchange, and an unexpected angle when the source supports it. The original v1 prompt remains unchanged. A sentence-level refinement pass can extend or move a cut before a final context review, and silence-limited padding avoids hard edges without borrowing the next speaker’s words.
 5. **Export:** FFmpeg renders checked selections as MP4 files at the original dimensions, with H.264 CRF 17 and AAC audio. Clips can be previewed and downloaded in the app.
 
-A transcript without usable sentence boundaries returns an error, rather than a misleading successful empty session. A readable transcript may still yield fewer than three clips if none of the other candidates pass review. Word alignment and editorial checks reduce incomplete cuts but cannot guarantee perfect timing or judgment.
+A transcript without usable sentence boundaries returns an error, rather than a misleading successful empty session. A readable transcript may still yield fewer than five clips if none of the other candidates pass review. Word alignment and editorial checks reduce incomplete cuts but cannot guarantee perfect timing or judgment.
 
 ## Code map
 
@@ -48,6 +48,7 @@ A transcript without usable sentence boundaries returns an error, rather than a 
 | `media_source.py` | Original-language audio selection and Node.js discovery |
 | `transcribe.py` | Separate local Whisper process and progress snapshots |
 | `clip_selection.py` | Transcript validation, range selection and context review |
+| `editorial_refinement.py` | Collection variety, sentence-level refinement and safe audio padding |
 | `clip_boundaries.py` | Sentence guards, eligible ranges and pipeline version |
 | `openai_editor.py` | Structured OpenAI requests and safe error messages |
 | `local_config.py` | Server-only settings from `.env` |

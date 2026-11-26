@@ -7,7 +7,9 @@ import local_config
 ENDPOINT = "https://api.openai.com/v1/responses"
 
 
-def generate(prompt, transcript, ranges):
+def generate(prompt, transcript, ranges, *, max_clips=3, editorial=False):
+    if not 1 <= max_clips <= 5:
+        raise ValueError("Request between one and five clips.")
     key = local_config.api_key()
     if not ranges:
         return []
@@ -16,7 +18,7 @@ def generate(prompt, transcript, ranges):
         "properties": {
             "clips": {
                 "type": "array",
-                "maxItems": 3,
+                "maxItems": max_clips,
                 "items": {
                     "type": "object",
                     "properties": {
@@ -32,6 +34,18 @@ def generate(prompt, transcript, ranges):
         "required": ["clips"],
         "additionalProperties": False,
     }
+    if editorial:
+        item = schema["properties"]["clips"]["items"]
+        item["properties"].update(
+            {
+                "format": {"type": "string", "enum": ["question_answer", "answer"]},
+                "angle": {
+                    "type": "string",
+                    "enum": ["unexpected", "practical", "explanation"],
+                },
+            }
+        )
+        item["required"].extend(["format", "angle"])
     payload = {
         "model": local_config.model(),
         "instructions": prompt,
@@ -92,7 +106,7 @@ def generate(prompt, transcript, ranges):
             c.get("text", "") for c in contents if c.get("type") == "output_text"
         )
         clips = json.loads(text)["clips"]
-        if not isinstance(clips, list) or len(clips) > 3:
+        if not isinstance(clips, list) or len(clips) > max_clips:
             raise ValueError()
         for clip in clips:
             if (
@@ -102,6 +116,11 @@ def generate(prompt, transcript, ranges):
                     not isinstance(clip.get(k), str) or not clip[k].strip()
                     for k in ("title", "payoff")
                 )
+            ):
+                raise ValueError()
+            if editorial and (
+                clip.get("format") not in ("question_answer", "answer")
+                or clip.get("angle") not in ("unexpected", "practical", "explanation")
             ):
                 raise ValueError()
         return clips

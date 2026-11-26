@@ -1,0 +1,96 @@
+import unittest
+from unittest.mock import patch
+
+from editorial_refinement import diverse_set, padded_times, refine_clips, sentences
+
+
+class EditorialTests(unittest.TestCase):
+    def candidate(self, start, duration=70, **extra):
+        return dict(
+            start=start,
+            end=start + duration,
+            title="A complete point",
+            reason="A payoff",
+            quote="A complete explanation.",
+            format="answer",
+            angle="practical",
+            **extra
+        )
+
+    def test_collection_preserves_short_question_and_unexpected_slots(self):
+        long = [self.candidate(i * 100) for i in range(5)]
+        short = self.candidate(600, 35)
+        question = dict(self.candidate(700), format="question_answer")
+        unexpected = dict(self.candidate(800), angle="unexpected")
+        result = diverse_set(long, [*long, short, question, unexpected])
+        self.assertEqual(len(result), 5)
+        self.assertIn(short, result)
+        self.assertIn(question, result)
+        self.assertIn(unexpected, result)
+        self.assertEqual(sum(c["end"] - c["start"] <= 45 for c in result), 1)
+
+    def test_variety_never_duplicates_overlapping_ranges(self):
+        first = self.candidate(0, 35)
+        overlapping = dict(self.candidate(10), format="question_answer")
+        result = diverse_set([first, overlapping], [first, overlapping])
+        self.assertEqual(result, [first])
+
+    def test_sentence_precision_retains_short_closing_line(self):
+        words = [
+            {"start": 0, "end": 40, "text": "An analogy."},
+            {"start": 40.5, "end": 43, "text": "So the same applies to AI."},
+        ]
+        self.assertEqual(len(sentences(words)), 2)
+        original = self.candidate(0, 40)
+        corrected = {
+            "range": "S0-S1",
+            "title": "Analogy and conclusion",
+            "payoff": "A lesson",
+            "format": "answer",
+            "angle": "practical",
+        }
+        with patch(
+            "editorial_refinement.generate",
+            side_effect=[
+                [corrected],
+                [
+                    {
+                        "range": "C0",
+                        "title": "Analogy and conclusion",
+                        "payoff": "A lesson",
+                    }
+                ],
+            ],
+        ) as model:
+            result = refine_clips(words, [original])
+        self.assertEqual(result[0]["speech_end"], 43)
+        self.assertTrue(result[0]["quote"].endswith("So the same applies to AI."))
+        self.assertTrue(result[0]["boundary_checked"])
+        self.assertEqual(model.call_args.kwargs["max_clips"], 5)
+
+    def test_padding_does_not_include_the_next_speaker(self):
+        words = [
+            {"start": 1, "end": 2, "text": "Before."},
+            {"start": 3, "end": 40, "text": "Answer."},
+            {"start": 40.1, "end": 41, "text": "Next question?"},
+        ]
+        start, end = padded_times(words, 3, 40)
+        self.assertGreater(start, 2)
+        self.assertLess(end, 40.1)
+        self.assertGreater(end, 40)
+
+    def test_final_review_can_reject_unfinished_thought(self):
+        words = [{"start": 0, "end": 40, "text": "A sentence."}]
+        choice = {
+            "range": "S0-S0",
+            "title": "A sentence",
+            "payoff": "A point",
+            "format": "answer",
+            "angle": "explanation",
+        }
+        with patch("editorial_refinement.generate", side_effect=[[choice], []]):
+            self.assertEqual(refine_clips(words, [self.candidate(0, 40)]), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

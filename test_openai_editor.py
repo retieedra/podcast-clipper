@@ -102,6 +102,41 @@ class OpenAITests(unittest.TestCase):
                 openai_editor.generate("x", "y", ["S0-S1"])
             post.assert_not_called()
 
+    def test_five_clip_editorial_schema_and_metadata_validation(self):
+        clips = [
+            dict(
+                range=f"C{i}",
+                title="An idea",
+                payoff="A payoff",
+                format="question_answer",
+                angle="unexpected",
+            )
+            for i in range(5)
+        ]
+        with patch("local_config.api_key", return_value="test"), patch(
+            "openai_editor.requests.post", return_value=self.response(clips)
+        ) as post:
+            result = openai_editor.generate(
+                "rules",
+                "source",
+                [f"C{i}" for i in range(5)],
+                max_clips=5,
+                editorial=True,
+            )
+            self.assertEqual(len(result), 5)
+            schema = post.call_args.kwargs["json"]["text"]["format"]["schema"]
+            self.assertEqual(schema["properties"]["clips"]["maxItems"], 5)
+            clips[0]["format"] = "invented"
+            post.return_value = self.response(clips)
+            with self.assertRaisesRegex(RuntimeError, "invalid selection"):
+                openai_editor.generate(
+                    "rules",
+                    "source",
+                    [f"C{i}" for i in range(5)],
+                    max_clips=5,
+                    editorial=True,
+                )
+
     def test_incomplete_end_and_mid_sentence_start_are_ineligible(self):
         rows = [
             {"start": 0, "end": 15, "text": "We decided to"},

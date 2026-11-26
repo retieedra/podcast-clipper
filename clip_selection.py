@@ -13,7 +13,7 @@ from clip_boundaries import mark_boundaries, eligible_ranges
 ROOT = Path(__file__).resolve().parent
 
 
-def select(rows, focus=""):
+def select(rows, focus="", review=True):
     local_config.api_key()
     focus = pipeline.validate_focus(focus)
     if not isinstance(rows, list) or not rows or len(rows) > 500:
@@ -51,7 +51,10 @@ def select(rows, focus=""):
         raise ValueError("Choose a shorter excerpt with fewer possible cuts.")
     transcript = pipeline.focus_context(focus) + transcript
     cuts = generate(
-        (ROOT / "prompts/clip-editor-v1.txt").read_text(), transcript, ranges
+        (ROOT / "prompts/clip-editor-v3.txt").read_text(),
+        transcript,
+        ranges,
+        editorial=True,
     )
     used = set()
     valid = []
@@ -73,7 +76,9 @@ def select(rows, focus=""):
                 start=start,
                 end=end,
                 quote=" ".join(r["text"] for r in rows[a : b + 1]),
-                boundary_checked=True,
+                boundary_checked=review,
+                format=c.get("format", "answer"),
+                angle=c.get("angle", "explanation"),
                 context_before=rows[a].get(
                     "context_before",
                     " ".join(r["text"] for r in rows[max(0, a - 2) : a]),
@@ -83,7 +88,7 @@ def select(rows, focus=""):
                 ),
             )
         )
-    if valid:
+    if valid and review:
         review = generate(
             (ROOT / "prompts/clip-boundary-review-v2.txt").read_text(),
             json.dumps({f"C{i}": c for i, c in enumerate(valid)}),

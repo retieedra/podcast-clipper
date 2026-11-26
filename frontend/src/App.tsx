@@ -723,7 +723,7 @@ export default function App() {
               </Tabs>
               <div className="workspace-footer">
                 <span>
-                  30–90 seconds <span className="divider">/</span> Up to 3
+                  30–90 seconds <span className="divider">/</span> Up to 5
                   moments
                 </span>
               </div>
