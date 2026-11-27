@@ -1,10 +1,43 @@
 import unittest
+import json
+import tempfile
+from pathlib import Path
 from unittest.mock import patch
+import video_pipeline as pipeline
 
 from editorial_refinement import diverse_set, padded_times, refine_clips, sentences
 
 
 class EditorialTests(unittest.TestCase):
+    def test_rejected_final_clip_is_replaced_from_saved_candidates(self):
+        pool = [
+            dict(
+                self.candidate(i * 100, 35 if i == 0 else 65),
+                speech_start=i * 100,
+                speech_end=i * 100 + (35 if i == 0 else 65),
+            )
+            for i in range(6)
+        ]
+        with tempfile.TemporaryDirectory() as folder, patch.object(
+            pipeline, "DATA", Path(folder)
+        ), patch.object(pipeline, "JOBS", {}):
+            prior = Path(folder) / "prior"
+            prior.mkdir()
+            (prior / "candidates.json").write_text(json.dumps(pool))
+            job = pipeline.create("video", "Example")
+            job["candidates_from"] = "prior"
+            ranks = [
+                {"range": f"C{i}", "title": "An idea", "payoff": "A point"}
+                for i in range(5)
+            ]
+            with patch("video_pipeline.generate", return_value=ranks), patch(
+                "video_pipeline.refine_clips", side_effect=[pool[:4], [pool[5]]]
+            ) as refine:
+                result = pipeline.choose(job, [], None)
+            self.assertEqual(len(result), 5)
+            self.assertEqual(result[-1]["start"], 500)
+            self.assertEqual(refine.call_count, 2)
+
     def candidate(self, start, duration=70, **extra):
         return dict(
             start=start,
@@ -14,7 +47,7 @@ class EditorialTests(unittest.TestCase):
             quote="A complete explanation.",
             format="answer",
             angle="practical",
-            **extra
+            **extra,
         )
 
     def test_collection_preserves_short_question_and_unexpected_slots(self):

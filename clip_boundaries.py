@@ -2,7 +2,7 @@
 
 import re
 
-VERSION = "five-clip-editorial-mix-v4"
+VERSION = "five-clip-editorial-mix-v5"
 
 
 def ends_sentence(text):

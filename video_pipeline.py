@@ -11,7 +11,7 @@ import time
 import uuid
 import local_config
 from openai_editor import generate
-from editorial_refinement import MAX_CLIPS, diverse_set, refine_clips
+from editorial_refinement import MAX_CLIPS, diverse_set, refine_clips, overlaps
 from clip_boundaries import VERSION, mark_boundaries, eligible_ranges
 from media_source import (
     CACHE_VERSION,
@@ -496,7 +496,7 @@ def transcribe(job, source):
     return normalize(json.loads(result))
 
 
-def choose(job, rows, selector):
+def discover_candidates(job, rows, selector):
     batches = windows(group_cues(rows))
     candidates = []
     diagnostics = {
@@ -532,6 +532,17 @@ def choose(job, rows, selector):
                 for x in candidates
             ):
                 candidates.append(c)
+    return candidates
+
+
+def choose(job, rows, selector):
+    candidates_from = job.get("candidates_from")
+    if candidates_from:
+        candidates = json.loads(
+            (DATA / candidates_from / "candidates.json").read_text()
+        )
+    else:
+        candidates = discover_candidates(job, rows, selector)
     if not candidates:
         return []
     pool = list(candidates)
@@ -571,7 +582,7 @@ def choose(job, rows, selector):
         if not winners:
             raise RuntimeError("The model could not rank the selected moments.")
         candidates = winners
-    selected = diverse_set(candidates, pool)
+    proposed = diverse_set(candidates, pool)
 
     def refinement_progress(index, total):
         check(job)
@@ -583,7 +594,42 @@ def choose(job, rows, selector):
         )
 
     with MODEL_LOCK:
-        selected = refine_clips(rows, selected, progress=refinement_progress)
+        selected = refine_clips(rows, proposed, progress=refinement_progress)
+        attempted = list(proposed)
+        # A rejected cut should not prevent another complete source moment from
+        # filling the collection. Bound retries to control API use.
+        while len(attempted) < MAX_CLIPS + 5:
+            need_short = not any(
+                c["speech_end"] - c["speech_start"] <= 45 for c in selected
+            )
+            if len(selected) >= MAX_CLIPS and not need_short:
+                break
+            remaining = [
+                c
+                for c in candidates + pool
+                if c not in attempted and not any(overlaps(c, x) for x in selected)
+            ]
+            remaining.sort(
+                key=lambda c: (
+                    (c["end"] - c["start"] > 45)
+                    if need_short
+                    else (c["end"] - c["start"] <= 45)
+                )
+            )
+            if not remaining:
+                break
+            candidate = remaining[0]
+            attempted.append(candidate)
+            check(job)
+            update(job, message="Checking an alternative complete moment…", percent=79)
+            alternatives = refine_clips(rows, [candidate], prefer_short=need_short)
+            for clip in alternatives:
+                if any(overlaps(clip, x) for x in selected):
+                    continue
+                if len(selected) < MAX_CLIPS:
+                    selected.append(clip)
+                elif need_short and clip["speech_end"] - clip["speech_start"] <= 45:
+                    selected[-1] = clip
     (DATA / job["id"] / "selected-clips.json").write_text(json.dumps(selected))
     return selected
 

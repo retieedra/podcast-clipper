@@ -258,6 +258,15 @@ class Handler(BaseHTTPRequestHandler):
                     job = pipeline.create("youtube", title, url, focus=focus)
                     if transcript_from:
                         pipeline.update(job, transcript_from=transcript_from)
+                        if (
+                            data.get("reuse_candidates")
+                            and prior.get("model") == local_config.model()
+                            and prior.get("pipeline_version") == pipeline.VERSION
+                            and (
+                                pipeline.DATA / transcript_from / "candidates.json"
+                            ).is_file()
+                        ):
+                            pipeline.update(job, candidates_from=transcript_from)
                     pipeline.start(job, select)
                 return self.send(202, dict(job))
             if self.path != "/api/select":

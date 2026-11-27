@@ -11,3 +11,5 @@ Look for an unexpected angle when the speaker supports a meaningful departure fr
 A sentence ending is not necessarily the end of the thought. Keep the speaker's closing comparison, consequence, summary and any material qualification. If the next sentence says what the preceding analogy or example means, include it. Stop at an actual completed idea, preferably at a natural pause or turn change. Never include the start of the host's next question without its answer. If the full thought cannot fit, choose a different self-contained passage rather than chopping off its end.
 
 Use a faithful descriptive title and a single sentence explaining the payoff. Do not predict virality, exaggerate the claim, or require an unseen visual.
+
+Exclude cold-open highlight montages, trailers, and episode previews, even when their teaser edits form a continuous file range. Choose the actual sustained conversation instead.

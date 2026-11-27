@@ -93,7 +93,7 @@ def padded_times(words, start, end):
     return round(max(0, start - head), 3), round(end + tail, 3)
 
 
-def refine_clips(words, clips, progress=lambda index, total: None):
+def refine_clips(words, clips, progress=lambda index, total: None, prefer_short=True):
     source = sentences(words)
     refined = []
     short_index = next(
@@ -104,6 +104,8 @@ def refine_clips(words, clips, progress=lambda index, total: None):
             else None
         ),
     )
+    if not prefer_short:
+        short_index = None
     for index, candidate in enumerate(clips):
         progress(index, len(clips))
         nearby = [

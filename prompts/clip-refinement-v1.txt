@@ -5,3 +5,5 @@ Read past the proposed ending. Finish the speaker's argument, not merely a gramm
 When the candidate is question_answer, retain the relevant actual host question and its full answer. When it is answer-only, include a nearby question if it improves comprehension and the whole exchange fits, otherwise retain a self-contained answer. Never label a guest's rhetorical question as a host question.
 
 For the designated short slot, aim for 30–45 seconds. A complete thought wins over the length preference: return a longer eligible range if a short version would truncate it. Most other slots should remain 45–90 seconds where useful. Keep unexpected only if the selected speech contains both the surprising contrast and its support. If there is no complete, clear version among the supplied choices, return no clip.
+
+Exclude cold-open highlight montages, trailers, and episode previews, even when their teaser edits form a continuous file range. Choose the actual sustained conversation instead.
