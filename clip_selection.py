@@ -7,7 +7,7 @@ import re
 
 import local_config
 import video_pipeline as pipeline
-from openai_editor import generate
+from openai_editor import generate, editorial_prompt
 from clip_boundaries import mark_boundaries, eligible_ranges
 
 ROOT = Path(__file__).resolve().parent
@@ -51,7 +51,7 @@ def select(rows, focus="", review=True):
         raise ValueError("Choose a shorter excerpt with fewer possible cuts.")
     transcript = pipeline.focus_context(focus) + transcript
     cuts = generate(
-        (ROOT / "prompts/clip-editor-v3.txt").read_text(),
+        editorial_prompt("clip-editor-v3.txt"),
         transcript,
         ranges,
         editorial=True,
@@ -90,7 +90,7 @@ def select(rows, focus="", review=True):
         )
     if valid and review:
         review = generate(
-            (ROOT / "prompts/clip-boundary-review-v2.txt").read_text(),
+            editorial_prompt("clip-boundary-review-v2.txt"),
             json.dumps({f"C{i}": c for i, c in enumerate(valid)}),
             [f"C{i}" for i in range(len(valid))],
         )

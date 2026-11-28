@@ -1,10 +1,20 @@
 """Server-side OpenAI Responses calls. No keys or raw remote errors reach clients."""
 
 import json
+from pathlib import Path
 import requests
 import local_config
 
 ENDPOINT = "https://api.openai.com/v1/responses"
+
+
+def editorial_prompt(name):
+    folder = Path(__file__).resolve().parent / "prompts"
+    return (
+        (folder / name).read_text()
+        + "\n\n"
+        + (folder / "clip-story-structure-v1.txt").read_text()
+    )
 
 
 def generate(prompt, transcript, ranges, *, max_clips=3, editorial=False):

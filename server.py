@@ -261,7 +261,6 @@ class Handler(BaseHTTPRequestHandler):
                         if (
                             data.get("reuse_candidates")
                             and prior.get("model") == local_config.model()
-                            and prior.get("pipeline_version") == pipeline.VERSION
                             and (
                                 pipeline.DATA / transcript_from / "candidates.json"
                             ).is_file()

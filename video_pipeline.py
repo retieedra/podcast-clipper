@@ -10,7 +10,7 @@ import threading
 import time
 import uuid
 import local_config
-from openai_editor import generate
+from openai_editor import generate, editorial_prompt
 from editorial_refinement import MAX_CLIPS, diverse_set, refine_clips, overlaps
 from clip_boundaries import VERSION, mark_boundaries, eligible_ranges
 from media_source import (
@@ -567,7 +567,7 @@ def choose(job, rows, selector):
             )
             with MODEL_LOCK:
                 ranks = generate(
-                    (ROOT / "prompts/rank-clips.txt").read_text(),
+                    editorial_prompt("rank-clips.txt"),
                     body,
                     [f"C{i}" for i in range(len(batch))],
                     max_clips=MAX_CLIPS,

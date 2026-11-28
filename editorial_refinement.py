@@ -4,7 +4,7 @@ import json
 from pathlib import Path
 
 from clip_boundaries import ends_sentence
-from openai_editor import generate
+from openai_editor import generate, editorial_prompt
 
 ROOT = Path(__file__).resolve().parent
 MAX_CLIPS = 5
@@ -20,7 +20,6 @@ def diverse_set(ranked, pool, limit=MAX_CLIPS):
     selected = []
     preferences = [
         lambda c: 30 <= c["end"] - c["start"] <= 45,
-        lambda c: c.get("format") == "question_answer",
         lambda c: c.get("angle") == "unexpected",
     ]
     for matches in preferences:
@@ -132,7 +131,7 @@ def refine_clips(words, clips, progress=lambda index, total: None, prefer_short=
             }
         )
         choices = generate(
-            (ROOT / "prompts/clip-refinement-v1.txt").read_text(),
+            editorial_prompt("clip-refinement-v1.txt"),
             body,
             ranges,
             max_clips=1,
@@ -164,7 +163,7 @@ def refine_clips(words, clips, progress=lambda index, total: None, prefer_short=
     if not refined:
         return []
     accepted = generate(
-        (ROOT / "prompts/clip-final-review-v1.txt").read_text(),
+        editorial_prompt("clip-final-review-v1.txt"),
         json.dumps({f"C{i}": c for i, c in enumerate(refined)}),
         [f"C{i}" for i in range(len(refined))],
         max_clips=MAX_CLIPS,

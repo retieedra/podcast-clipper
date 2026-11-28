@@ -50,7 +50,7 @@ class EditorialTests(unittest.TestCase):
             **extra,
         )
 
-    def test_collection_preserves_short_question_and_unexpected_slots(self):
+    def test_collection_preserves_length_and_angle_without_question_quota(self):
         long = [self.candidate(i * 100) for i in range(5)]
         short = self.candidate(600, 35)
         question = dict(self.candidate(700), format="question_answer")
@@ -58,7 +58,7 @@ class EditorialTests(unittest.TestCase):
         result = diverse_set(long, [*long, short, question, unexpected])
         self.assertEqual(len(result), 5)
         self.assertIn(short, result)
-        self.assertIn(question, result)
+        self.assertNotIn(question, result)
         self.assertIn(unexpected, result)
         self.assertEqual(sum(c["end"] - c["start"] <= 45 for c in result), 1)
 
