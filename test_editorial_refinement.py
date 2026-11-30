@@ -112,6 +112,23 @@ class EditorialTests(unittest.TestCase):
         self.assertLess(end, 40.1)
         self.assertGreater(end, 40)
 
+    def test_padding_leaves_half_second_after_complete_speech(self):
+        words = [
+            {"start": 3, "end": 40, "text": "Answer."},
+            {"start": 40.8, "end": 42, "text": "Next question?"},
+        ]
+        self.assertEqual(padded_times(words, 3, 40)[1], 40.5)
+        words[1]["start"] = 40.42
+        self.assertEqual(padded_times(words, 3, 40)[1], 40.37)
+        words[1]["start"] = 40.03
+        self.assertEqual(padded_times(words, 3, 40)[1], 40)
+
+    def test_padding_respects_ninety_second_limit(self):
+        words = [{"start": 3, "end": 92.9, "text": "Answer."}]
+        start, end = padded_times(words, 3, 92.9)
+        self.assertLessEqual(end - start, 90)
+        self.assertGreaterEqual(end, 92.9)
+
     def test_final_review_can_reject_unfinished_thought(self):
         words = [{"start": 0, "end": 40, "text": "A sentence."}]
         choice = {

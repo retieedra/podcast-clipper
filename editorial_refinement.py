@@ -83,9 +83,13 @@ def excerpt_context(rows, start, end):
 def padded_times(words, start, end):
     """Add a little breathing room only where no adjacent spoken word is present."""
     previous = max((w["end"] for w in words if w["end"] <= start), default=0)
-    following = min((w["start"] for w in words if w["start"] >= end), default=end + 0.5)
+    following = min(
+        (w["start"] for w in words if w["start"] >= end), default=end + 0.55
+    )
     head = min(0.12, max(0, start - previous) / 2)
-    tail = min(0.22, max(0, following - end) / 2)
+    # Let the final word decay naturally, stopping 50 ms before the next word.
+    # This is timing padding, not a substitute for selecting the full thought.
+    tail = min(0.5, max(0, following - end - 0.05))
     remaining = max(0, 90 - (end - start))
     tail = min(tail, remaining)
     head = min(head, remaining - tail)

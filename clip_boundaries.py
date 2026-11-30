@@ -2,7 +2,7 @@
 
 import re
 
-VERSION = "spoken-hook-payoff-v6"
+VERSION = "spoken-hook-payoff-tail-v7"
 
 
 def ends_sentence(text):
