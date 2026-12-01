@@ -6,9 +6,9 @@ import {
   Sun,
   Moon,
   Play,
-  FileText,
-  X,
-  Download,
+  FolderOpen,
+  MoreHorizontal,
+  Trash2,
   Check,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -22,6 +22,8 @@ import {
 } from "@/components/ui/dialog";
 import { AsciiArt } from "@/components/AsciiArt";
 import { youtubeSource, clock } from "./lib/source.js";
+import { requestJson, connectionMessage } from "./lib/api.js";
+import { jobUpdates } from "./lib/jobs.js";
 
 type Clip = {
   title: string;
@@ -33,6 +35,7 @@ type Clip = {
   end?: number;
   video?: string;
   download?: string;
+  available?: boolean;
 };
 type Job = {
   id: string;
@@ -48,6 +51,11 @@ type Job = {
   clips: Clip[];
   focus?: string;
   created?: number;
+  hidden?: boolean;
+  can_retry?: boolean;
+  busy?: boolean;
+  storage_bytes?: number;
+  download_percent?: number;
 };
 type Session = {
   id: string;
@@ -59,27 +67,36 @@ type Session = {
   demo?: boolean;
   jobId?: string;
   focus?: string;
+  status?: string;
+  hidden?: boolean;
+  can_retry?: boolean;
+  busy?: boolean;
+  storage_bytes?: number;
 };
-const key = "moment.sessions.v1";
 const steps = [
   ["download", "Source"],
   ["transcript", "Transcript"],
   ["select", "Moments"],
   ["export", "Clips"],
 ];
-function readSessions(): Session[] {
-  try {
-    const v = JSON.parse(localStorage.getItem(key) || "[]");
-    return Array.isArray(v)
-      ? v
-          .filter(
-            (s) => s && typeof s.id === "string" && typeof s.title === "string",
-          )
-          .slice(0, 8)
-      : [];
-  } catch {
-    return [];
-  }
+function sessionFromJob(j: Job): Session {
+  return {
+    id: j.id, jobId: j.id, title: j.title, kind: j.kind,
+    date: new Date((j.created || 0) * 1000).toISOString(),
+    url: j.url, focus: j.focus || "", status: j.status,
+    hidden: j.hidden, can_retry: j.can_retry, busy: j.busy,
+    storage_bytes: j.storage_bytes,
+    ...(j.status === "complete" ? { clips: formatClips(j.clips) } : {}),
+  };
+}
+function projectStatus(s: Session) {
+  if (s.status === "complete") return `${s.clips?.length || 0} ${(s.clips?.length || 0) === 1 ? "clip" : "clips"}`;
+  if (s.status === "error") return "Needs attention";
+  if (s.status === "cancelled") return s.busy ? "Stopping…" : "Stopped";
+  return s.status === "uploading" ? "Importing video" : "Processing";
+}
+function storageSize(bytes = 0) {
+  return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
 }
 function formatClips(items: Clip[]): Clip[] {
   return items.map((c) => ({
@@ -91,25 +108,6 @@ function formatClips(items: Clip[]): Clip[] {
         ? Math.round(c.end! - c.start) + " sec"
         : c.duration,
   }));
-}
-
-function cleanSessions(items: Session[]): Session[] {
-  const seen = new Set<string>();
-  return items.filter((s) => {
-    const id = s.jobId || s.id;
-    if (seen.has(id)) return false;
-    if (
-      !s.jobId &&
-      s.url &&
-      items.some(
-        (x) =>
-          x.jobId && x.url === s.url && (x.focus || "") === (s.focus || ""),
-      )
-    )
-      return false;
-    seen.add(id);
-    return true;
-  });
 }
 
 export default function App() {
@@ -126,9 +124,17 @@ export default function App() {
     [view, setView] = useState("upload"),
     [url, setUrl] = useState(""),
     [error, setError] = useState("");
-  const [sessions, setSessions] = useState<Session[]>(readSessions),
+  const [sessions, setSessions] = useState<Session[]>([]),
     [active, setActive] = useState<Session | null>(null),
-    [storageError, setStorageError] = useState(false);
+    [libraryError, setLibraryError] = useState("");
+  const [showHidden, setShowHidden] = useState(false),
+    [manage, setManage] = useState<Session | null>(null),
+    [deleteConfirm, setDeleteConfirm] = useState(false),
+    [actionError, setActionError] = useState(""),
+    [actionBusy, setActionBusy] = useState(false),
+    [retryProject, setRetryProject] = useState<Session | null>(null),
+    [retryFocus, setRetryFocus] = useState(""),
+    [reconnecting, setReconnecting] = useState(false);
   const [file, setFile] = useState<File | null>(null),
     [videoUrl, setVideoUrl] = useState(""),
     [dragging, setDragging] = useState(false);
@@ -196,72 +202,81 @@ export default function App() {
       controller.abort();
     };
   }, [url, focus, view]);
+  async function refreshLibrary() {
+    const data = await requestJson("/api/projects");
+    setSessions(data.projects.map(sessionFromJob));
+    setLibraryError("");
+  }
   useEffect(() => {
     let stopped = false;
-    Promise.all(
-      readSessions().map(async (s) => {
-        try {
-          const r = await fetch(
-            s.jobId
-              ? "/api/jobs/" + s.jobId
-              : "/api/episodes?" +
-                  new URLSearchParams({
-                    url: s.url || "",
-                    focus: s.focus || "",
-                  }),
-          );
-          if (!r.ok) return s;
-          const payload = await r.json(),
-            j = s.jobId ? payload : payload.job;
-          if (!j) return s;
-          return {
-            ...s,
-            title: j.title,
-            jobId: j.id,
-            focus: j.focus || "",
-            ...(j.status === "complete" ? { clips: formatClips(j.clips) } : {}),
-          };
-        } catch {
-          return s;
-        }
-      }),
-    ).then((fresh) => {
-      if (!stopped)
-        setSessions((old) =>
-          cleanSessions(old.map((s) => fresh.find((f) => f.id === s.id) || s)),
-        );
-    });
-    return () => {
-      stopped = true;
-    };
-  }, []);
-  useEffect(() => {
-    try {
-      localStorage.setItem(key, JSON.stringify(sessions));
-    } catch {
-      setStorageError(true);
-    }
-  }, [sessions]);
-  function save(data: Partial<Session> & { title: string; kind: string }) {
-    const s = {
-      id: crypto.randomUUID(),
-      date: new Date().toISOString(),
-      focus: focus.trim(),
-      ...data,
-    } as Session;
-    setSessions((old) => {
-      const next = cleanSessions([
-        s,
-        ...old.filter((x) => x.id !== s.id),
-      ]).slice(0, 8);
+    let timer: ReturnType<typeof setTimeout>;
+    async function refresh() {
       try {
-        localStorage.setItem(key, JSON.stringify(next));
+        const data = await requestJson("/api/projects");
+        if (!stopped) {
+          setSessions(data.projects.map(sessionFromJob));
+          setLibraryError("");
+        }
       } catch {
-        setStorageError(true);
+        if (!stopped) setLibraryError("Cannot reach your project library. Reconnecting automatically. Your files are still on this Mac.");
       }
-      return next;
-    });
+      if (!stopped) timer = setTimeout(refresh, 5000);
+    }
+    void refresh();
+    return () => { stopped = true; clearTimeout(timer); };
+  }, []);
+  function save(data: Partial<Session> & { title: string; kind: string }) {
+    const s = { id: data.jobId || data.id || crypto.randomUUID(), date: new Date().toISOString(), focus: focus.trim(), ...data } as Session;
+    if (s.jobId) {
+      s.id = s.jobId;
+      setSessions(old => [s, ...old.filter(x => x.id !== s.id)]);
+    }
     return s;
+  }
+  async function projectAction(id: string, action: string, body = {}) {
+    return requestJson(`/api/projects/${id}/${action}`, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
+    });
+  }
+  async function revealClip(c: Clip) {
+    if (!active?.jobId || !c.video) return;
+    try {
+      await projectAction(active.jobId, "reveal", { clip: c.video.split("?")[0].split("/").pop() });
+      setError("");
+    } catch (e) { setError((e as Error).message); }
+  }
+  function showRetry(s: Session) {
+    setRetryProject(s); setRetryFocus(s.focus || ""); setActionError("");
+  }
+  async function findDifferentClips() {
+    if (!retryProject?.jobId) return;
+    setActionBusy(true); setActionError("");
+    try {
+      const data = await projectAction(retryProject.jobId, "retry", { focus: retryFocus.trim() }) as Job;
+      setRetryProject(null);
+      const { token, controller } = begin();
+      const session = save(sessionFromJob(data));
+      setActive(session);
+      void watch(data.id, session, token, controller).catch(e => {
+        if (!controller.signal.aborted) failure(e, token);
+      });
+    } catch (e) { setActionError((e as Error).message); }
+    finally { setActionBusy(false); }
+  }
+  async function manageProject(action: "reveal" | "visibility" | "delete") {
+    if (!manage?.jobId) return;
+    setActionBusy(true); setActionError("");
+    try {
+      if (action === "delete") {
+        await requestJson(`/api/projects/${manage.jobId}`, { method: "DELETE" });
+        if (active?.jobId === manage.jobId) { setActive(null); setClips([]); setView("upload"); }
+      } else {
+        await projectAction(manage.jobId, action, action === "visibility" ? { hidden: !manage.hidden } : {});
+      }
+      setManage(null); setDeleteConfirm(false);
+      await refreshLibrary();
+    } catch (e) { setActionError((e as Error).message); }
+    finally { setActionBusy(false); }
   }
   function changeSource(next: string) {
     setSource(next);
@@ -277,6 +292,7 @@ export default function App() {
     jobId.current = null;
     setError("");
     setPercent(0);
+    setReconnecting(false);
     setProgress("Opening your episode…");
     setView("processing");
     video.current?.pause();
@@ -289,51 +305,39 @@ export default function App() {
     controller: AbortController,
   ) {
     jobId.current = id;
-    while (token === runId.current && !controller.signal.aborted) {
-      const response = await fetch("/api/jobs/" + id, {
-        signal: controller.signal,
-      });
-      const data = (await response.json()) as Job;
-      if (!response.ok)
-        throw Error("This session could not be found. Please start again.");
+    for await (const data of jobUpdates(id, {
+      signal: controller.signal,
+      onConnectionChange: (disconnected: boolean) => {
+        if (token === runId.current) setReconnecting(disconnected);
+      },
+    })) {
       if (token !== runId.current) return;
       setJob(data);
       setProgress(data.message);
-      setPercent(data.percent);
+
       if (session.title !== data.title) {
         session = { ...session, title: data.title, jobId: id };
         setActive(save(session));
       }
-      if (data.status === "error")
-        throw Error(data.error || "This episode could not be processed.");
+      if (data.status === "error") {
+        setActive(save(sessionFromJob(data)));
+        setError(data.error || "This episode could not be processed.");
+        setView("job-error");
+        return;
+      }
       if (data.status === "cancelled") {
-        setView("upload");
+        setActive(save(sessionFromJob(data)));
+        setView("job-error");
+        setError("Processing was stopped. Saved source files are still available.");
         return;
       }
       if (data.status === "complete") {
         const items = formatClips(data.clips);
         setClips(items);
         setView("results");
-        setActive(
-          save({
-            ...session,
-            title: data.title,
-            jobId: id,
-            clips: items,
-            demo: false,
-          }),
-        );
+        setActive(save(sessionFromJob(data)));
         return;
       }
-      await new Promise<void>((resolve) => {
-        const done = () => {
-          clearTimeout(t);
-          controller.signal.removeEventListener("abort", done);
-          resolve();
-        };
-        const t = setTimeout(done, 1000);
-        controller.signal.addEventListener("abort", done, { once: true });
-      });
     }
   }
   function failure(e: unknown, token: number) {
@@ -343,9 +347,9 @@ export default function App() {
         ? e.message
         : "Something went wrong. Please try again.",
     );
-    setView("upload");
+    setView(jobId.current ? "job-error" : "upload");
   }
-  async function addLink(e?: React.FormEvent, force = false) {
+  async function addLink(e?: React.FormEvent) {
     e?.preventDefault();
     let link;
     try {
@@ -362,14 +366,12 @@ export default function App() {
     });
     setActive(session);
     try {
-      const response = await fetch("/api/jobs/youtube", {
+      const data = await requestJson("/api/jobs/youtube", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ url: link.url, focus: focus.trim(), force }),
+        body: JSON.stringify({ url: link.url, focus: focus.trim() }),
         signal: controller.signal,
       });
-      const data = await response.json();
-      if (!response.ok) throw Error(data.error || "Could not open this video.");
       if (token !== runId.current) {
         if (!data.reused)
           void fetch("/api/jobs/" + data.id, { method: "DELETE" });
@@ -406,7 +408,7 @@ export default function App() {
   async function processVideo() {
     if (!file) return;
     const { token, controller } = begin();
-    setProgress("Uploading your video…");
+    setProgress("Importing your video…");
     const session = save({ kind: "video", title: file.name });
     setActive(session);
     try {
@@ -425,9 +427,9 @@ export default function App() {
         );
         xhr.upload.onprogress = (e) => {
           if (e.lengthComputable && token === runId.current) {
-            setPercent(Math.round((e.loaded / e.total) * 8));
+            setPercent(Math.round((e.loaded / e.total) * 100));
             setProgress(
-              `Uploading your video: ${Math.round((e.loaded / e.total) * 100)}%`,
+              `Importing your video: ${Math.round((e.loaded / e.total) * 100)}%`,
             );
           }
         };
@@ -436,14 +438,13 @@ export default function App() {
             const data = JSON.parse(xhr.responseText);
             xhr.status < 300
               ? resolve(data)
-              : reject(Error(data.error || "Upload failed."));
+              : reject(Error(data.error || "Import failed."));
           } catch {
             reject(Error("The local processing service is unavailable."));
           }
         };
-        xhr.onerror = () =>
-          reject(Error("Upload interrupted. Please try again."));
-        xhr.onabort = () => reject(Error("Upload cancelled."));
+        xhr.onerror = () => reject(Error(connectionMessage));
+        xhr.onabort = () => reject(Error("Import cancelled."));
         xhr.send(file);
       });
       upload.current = null;
@@ -457,62 +458,39 @@ export default function App() {
       if (!controller.signal.aborted) failure(e, token);
     }
   }
-  function cancel() {
+  async function cancel() {
+    const token = runId.current;
+    const id = jobId.current;
+    if (id) {
+      try {
+        await requestJson("/api/jobs/" + id, { method: "DELETE" });
+        if (token !== runId.current) return;
+        setError("");
+      } catch (e) { if (token === runId.current) setError(`Could not confirm that processing stopped. ${(e as Error).message}`); return; }
+    }
     runId.current++;
-    abort.current?.abort();
-    upload.current?.abort();
-    if (jobId.current)
-      void fetch("/api/jobs/" + jobId.current, { method: "DELETE" });
+    abort.current?.abort(); upload.current?.abort();
     jobId.current = null;
-    setView("upload");
+    setReconnecting(false); setView("upload");
+  }
+  function leaveProcessing() {
+    runId.current++; abort.current?.abort(); jobId.current = null;
+    setReconnecting(false); setView("upload"); setActive(null); setError("");
   }
   function restart() {
-    cancel();
-    setActive(null);
-    setFile(null);
-    setUrl("");
-    setExisting(null);
-    setFocus("");
-    setError("");
-    setSource("youtube");
+    leaveProcessing();
+    setFile(null); setUrl(""); setExisting(null); setFocus(""); setSource("youtube");
   }
   async function openSession(s: Session) {
-    if (view === "processing") cancel();
-    setFocus(s.focus || "");
-    setActive(s);
-    setFile(null);
-    setError("");
-    if (Array.isArray(s.clips)) {
-      setClips(s.clips);
-      setView("results");
-    } else if (s.jobId) {
+    setFocus(s.focus || ""); setActive(s); setFile(null); setError("");
+    setSource(s.kind === "video" ? "video" : "youtube"); setUrl(s.url || "");
+    if (s.jobId) {
       const { token, controller } = begin();
       setActive(s);
-      try {
-        await watch(s.jobId, s, token, controller);
-      } catch (e) {
-        if (!controller.signal.aborted) failure(e, token);
-      }
-    } else {
-      setView("upload");
-      setSource(s.kind === "video" ? "video" : "youtube");
-      if (s.url) setUrl(s.url);
+      try { await watch(s.jobId, s, token, controller); }
+      catch (e) { if (!controller.signal.aborted) failure(e, token); }
     }
-    document
-      .getElementById("workspace")
-      ?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }
-  function removeSession(id: string) {
-    setSessions((old) => {
-      const next = old.filter((x) => x.id !== id);
-      try {
-        localStorage.setItem(key, JSON.stringify(next));
-      } catch {
-        setStorageError(true);
-      }
-      return next;
-    });
-    if (active?.id === id) setActive(null);
+    document.getElementById("workspace")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
   const currentStep =
     job?.stage === "done"
@@ -521,7 +499,7 @@ export default function App() {
         ? 2
         : job?.stage === "export"
           ? 3
-          : job?.stage === "transcript" && job.percent >= 30
+          : job?.stage === "transcript"
             ? 1
             : 0;
   return (
@@ -540,7 +518,7 @@ export default function App() {
         </a>
         <div className="header-actions">
           <a className="history-link" href="#recent">
-            Previous sessions <ArrowUpRight size={13} />
+            Project library <ArrowUpRight size={13} />
           </a>
           <Button
             variant="ghost"
@@ -567,7 +545,7 @@ export default function App() {
           {view === "upload" && (
             <section className="workspace">
               <div className="workspace-topline">
-                <span>New session</span>
+                <span>New project</span>
               </div>
               <Tabs
                 value={source}
@@ -575,7 +553,7 @@ export default function App() {
               >
                 <TabsList className="source-tabs" aria-label="Source type">
                   <TabsTrigger value="youtube">YouTube link</TabsTrigger>
-                  <TabsTrigger value="video">Upload video</TabsTrigger>
+                  <TabsTrigger value="video">Choose video</TabsTrigger>
                 </TabsList>
                 <div className="moment-focus">
                   <label htmlFor="moment-focus">
@@ -594,7 +572,11 @@ export default function App() {
                   <label htmlFor="youtube-url" className="field-label">
                     YouTube video
                   </label>
-                  <form onSubmit={(e) => void addLink(e)}>
+                  <form onSubmit={(e) => {
+                    e.preventDefault();
+                    if (existing) void openSession(sessionFromJob(existing));
+                    else void addLink();
+                  }}>
                     <div className="url-field">
                       <Play className="play-icon" size={20} />
                       <Input
@@ -627,13 +609,13 @@ export default function App() {
                             : "This episode is already processing."}
                         </p>
                       </div>
-                      {existing.status === "complete" && (
+                      {existing.status === "complete" && existing.can_retry && !existing.busy && (
                         <Button
                           variant="link"
                           className="text-button"
-                          onClick={() => void addLink(undefined, true)}
+                          onClick={() => showRetry(sessionFromJob(existing))}
                         >
-                          Process again <ArrowRight size={13} />
+                          Find different clips <ArrowRight size={13} />
                         </Button>
                       )}
                     </div>
@@ -677,7 +659,7 @@ export default function App() {
                       <p>
                         or <span className="text-link">browse files</span>
                       </p>
-                      <small>MP4 · MOV · WEBM</small>
+                      <small>MP4 · MOV · WEBM · Up to 2 GB</small>
                     </label>
                   ) : (
                     <>
@@ -727,6 +709,7 @@ export default function App() {
                   moments
                 </span>
               </div>
+              <p className="local-note">Video stays on this Mac, and transcription runs here. Transcript excerpts and your preferences go to OpenAI to find and review clips, which uses your API credits.</p>
               {error && (
                 <div role="alert" className="error">
                   <p>{error}</p>
@@ -755,19 +738,13 @@ export default function App() {
                   {progress}
                 </p>
               </div>
-              <div className="job-progress">
-                <div
-                  role="progressbar"
-                  aria-label="Episode processing"
-                  aria-valuemin={0}
-                  aria-valuemax={100}
-                  aria-valuenow={percent}
-                  className="progress-track"
-                >
-                  <div id="progress-bar" style={{ width: percent + "%" }} />
+              {reconnecting && <p className="connection-note" role="status">Connection interrupted. Processing may still be running. Reconnecting automatically…</p>}
+              {!reconnecting && ((!job && source === "video") || (job?.stage === "download" && job.download_percent != null)) && (
+                <div className="job-progress">
+                  <progress max={100} value={!job ? percent : job.download_percent} aria-label={!job ? "Video import" : "Source download"} />
+                  <span>{!job ? percent : job.download_percent}%</span>
                 </div>
-                <span>{percent}%</span>
-              </div>
+              )}
               <ol className="processing-steps">
                 {steps.map(([id, label], i) => (
                   <li
@@ -789,9 +766,22 @@ export default function App() {
                   </li>
                 ))}
               </ol>
-              <Button variant="link" className="text-button" onClick={cancel}>
-                Cancel
-              </Button>
+              <p className="local-note">{job ? "You can close this tab. Processing continues while Moment is running and your Mac is awake. Return to the project library to check progress." : "Keep this tab open until your source has been added."}</p>
+              {error && <p role="alert" className="error">{error}</p>}
+              <div className="project-actions">
+                {job && <Button variant="link" className="text-button" onClick={leaveProcessing}>Back to library</Button>}
+                <Button variant="link" className="text-button" onClick={() => void cancel()}>Stop processing</Button>
+              </div>
+            </section>
+          )}
+          {view === "job-error" && (
+            <section className="workspace job-error">
+              <h2>{active?.title || "Project unavailable"}</h2>
+              <p role="alert">{error}</p>
+              <div className="project-actions">
+                {active?.can_retry && !active.busy && <Button className="primary" onClick={() => showRetry(active)}>Find different clips</Button>}
+                <Button className="secondary" onClick={restart}>Choose a source</Button>
+              </div>
             </section>
           )}
           {view === "results" && (
@@ -804,9 +794,14 @@ export default function App() {
                   </p>
                 </div>
                 <Button className="secondary" onClick={restart}>
-                  New session <ArrowUpRight size={14} />
+                  New project <ArrowUpRight size={14} />
                 </Button>
               </div>
+              <div className="saved-project-row">
+                <p>Saved on this Mac · Original video format</p>
+                {active?.can_retry && <Button variant="link" className="text-button" onClick={() => showRetry(active)}>Find different clips <ArrowRight size={13} /></Button>}
+              </div>
+              {error && <p role="alert" className="error">{error}</p>}
               {!clips.length && (
                 <p className="panel-description">
                   No complete 30–90 second moments were found. Try another
@@ -829,7 +824,8 @@ export default function App() {
                     className={"clip" + (c.video ? " video-clip" : "")}
                     key={i}
                   >
-                    {c.video && (
+                    {c.video && c.available === false && <p className="local-note">This clip file is no longer on this Mac. Find different clips to create a new set.</p>}
+                    {c.video && c.available !== false && (
                       <video
                         controls
                         playsInline
@@ -855,14 +851,16 @@ export default function App() {
                         >
                           Transcript <ArrowUpRight size={13} />
                         </Button>
-                        {c.download && (
+                        {c.video && c.available !== false && (
+                          <Button className="clip-download" variant="outline" onClick={() => void revealClip(c)}><FolderOpen size={14} />Show in Finder</Button>
+                        )}
+                        {c.download && c.available !== false && (
                           <a
                             className="clip-download"
                             href={c.download}
                             download
                           >
-                            <Download size={14} />
-                            Download MP4
+                            Save a copy…
                           </a>
                         )}
                       </div>
@@ -875,64 +873,55 @@ export default function App() {
         </div>
         <section id="recent" className="recent">
           <div className="section-heading">
-            <h2>Previous sessions</h2>
-            <span>
-              {sessions.length ? String(sessions.length).padStart(2, "0") : ""}
-            </span>
+            <h2>Project library</h2>
+            <Button variant="link" className="text-button" onClick={() => setShowHidden(v => !v)}>{showHidden ? "Show recent" : "Show all projects"}</Button>
           </div>
-          {sessions.length ? (
-            sessions.map((s) => (
-              <div className="session-shell" key={s.id}>
-                <button
-                  className="session-row"
-                  disabled={view === "processing"}
-                  onClick={() => openSession(s)}
-                >
-                  <span className="session-icon">
-                    {s.kind === "youtube" || s.kind === "video" ? (
-                      <Play size={17} />
-                    ) : (
-                      <FileText size={18} />
-                    )}
-                  </span>
-                  <span className="session-info">
-                    <strong>{s.title}</strong>
-                    <small>
-                      {new Date(s.date).toLocaleDateString(undefined, {
-                        month: "short",
-                        day: "numeric",
-                      })}{" "}
-                      ·{" "}
-                      {Array.isArray(s.clips)
-                        ? `${s.clips.length} ${s.clips.some((c) => c.video) ? (s.clips.length === 1 ? "clip" : "clips") : s.clips.length === 1 ? "moment" : "moments"}`
-                        : s.jobId
-                          ? "Open session"
-                          : "Ready to process"}
-                    </small>
-                  </span>
-                  <ArrowUpRight size={13} />
-                </button>
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  className="remove-session"
-                  aria-label={"Remove session " + s.title}
-                  onClick={() => removeSession(s.id)}
-                >
-                  <X size={13} />
-                </Button>
-              </div>
-            ))
-          ) : (
-            <p className="empty-history">Your sessions will appear here.</p>
-          )}
-          {storageError && (
-            <p className="storage-note" role="status">
-              Session history could not be saved in this browser.
-            </p>
-          )}
+          <p className="library-note">Saved on this Mac{showHidden ? " · Including projects removed from recent" : ""}</p>
+          {libraryError && <p className="storage-note" role="status">{libraryError}</p>}
+          {sessions.filter(s => showHidden || !s.hidden).map(s => (
+            <div className="session-shell" key={s.id}>
+              <button className="session-row" disabled={view === "processing" && !job} onClick={() => void openSession(s)}>
+                <span className="session-icon"><Play size={17} /></span>
+                <span className="session-info">
+                  <strong>{s.title}</strong>
+                  <small>{new Date(s.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })} · {projectStatus(s)}{s.hidden ? " · Hidden from recent" : ""}</small>
+                </span>
+                <ArrowUpRight size={13} />
+              </button>
+              <Button variant="ghost" size="icon-sm" className="remove-session" aria-label={"Manage project " + s.title} onClick={() => { setManage(s); setDeleteConfirm(false); setActionError(""); }}><MoreHorizontal size={16} /></Button>
+            </div>
+          ))}
+          {!libraryError && !sessions.some(s => showHidden || !s.hidden) && <p className="empty-history">{sessions.length ? "No recent projects. Choose Show all projects to find saved work." : "Your saved projects will appear here."}</p>}
         </section>
       </main>
+      <Dialog open={!!manage} onOpenChange={open => { if (!open && !actionBusy) { setManage(null); setDeleteConfirm(false); } }}>
+        <DialogContent className="moment-dialog project-dialog">
+          <DialogTitle>{deleteConfirm ? "Delete project files?" : manage?.title}</DialogTitle>
+          <DialogDescription>{deleteConfirm ? "This permanently deletes this project's clips, transcript and imported source from Moment. Your original imported file, separately saved copies, other projects and shared YouTube downloads are kept." : `${storageSize(manage?.storage_bytes)} in this project. Removing it from recent keeps all files.`}</DialogDescription>
+          {actionError && <p role="alert" className="error">{actionError}</p>}
+          <div className="project-menu">
+            {deleteConfirm ? <>
+              <Button variant="destructive" disabled={actionBusy} onClick={() => void manageProject("delete")}>Delete project files</Button>
+              <Button variant="outline" disabled={actionBusy} onClick={() => setDeleteConfirm(false)}>Keep project</Button>
+            </> : <>
+              <Button variant="outline" disabled={actionBusy} onClick={() => void manageProject("reveal")}><FolderOpen size={15} />Show in Finder</Button>
+              <Button variant="outline" disabled={actionBusy} onClick={() => void manageProject("visibility")}>{manage?.hidden ? "Restore to recent" : "Remove from recent"}</Button>
+              <Button variant="outline" disabled={actionBusy || manage?.busy || ["queued", "processing", "uploading"].includes(manage?.status || "")} onClick={() => setDeleteConfirm(true)}><Trash2 size={15} />Delete project files…</Button>
+              {(manage?.busy || ["queued", "processing", "uploading"].includes(manage?.status || "")) && <p className="local-note">Stop processing before deleting this project.</p>}
+            </>}
+          </div>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!retryProject} onOpenChange={open => { if (!open && !actionBusy) setRetryProject(null); }}>
+        <DialogContent className="moment-dialog project-dialog">
+          <DialogTitle>Find different clips</DialogTitle>
+          <DialogDescription>Reuse the saved video and transcript from {retryProject?.title}. This creates a new project and uses API credits for a new selection.</DialogDescription>
+          <label htmlFor="retry-focus">What moments are you looking for?</label>
+          <Input id="retry-focus" value={retryFocus} onChange={e => setRetryFocus(e.target.value)} maxLength={500} placeholder="e.g. More practical advice, fewer personal stories" />
+          {actionError && <p role="alert" className="error">{actionError}</p>}
+          <Button className="primary" disabled={actionBusy} onClick={() => void findDifferentClips()}>{actionBusy ? "Starting…" : "Find clips"}<ArrowRight size={14} /></Button>
+        </DialogContent>
+      </Dialog>
       <Dialog
         open={!!detail}
         onOpenChange={(open) => {

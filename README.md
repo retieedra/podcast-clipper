@@ -1,6 +1,6 @@
 # Moment
 
-A local app that turns a YouTube episode or uploaded video into up to five complete, 30–90 second clips. Runs at http://127.0.0.1:4176 and binds only to this computer.
+A local app that turns a YouTube episode or imported video into up to five complete, 30–90 second clips. Runs at http://127.0.0.1:4176 and binds only to this computer.
 
 ## Start
 
@@ -35,7 +35,15 @@ For UI development, run the Python server and `npm run dev` inside `frontend`. V
 2. **Transcript:** FFmpeg extracts 16 kHz mono audio. MLX Whisper runs locally and produces word timestamps. The first run downloads model weights into `.data/models`. Only one transcription worker runs at a time to avoid competing for the Mac's memory.
 3. **Progress:** Whisper reports how much audio it has decoded. The interface shows audio position, total duration and elapsed time. Loading the model and waiting for another job are separate states. Cancellation terminates the worker.
 4. **Selection:** the full transcript is covered in overlapping windows. OpenAI chooses eligible sentence ranges and checks their surrounding context, then ranks accepted candidates. The active `prompts/clip-editor-v3.txt` asks for a varied set: one concise 30–45 second clip, mostly fuller 45–90 second clips, a meaningful question-and-answer exchange, and an unexpected angle when the source supports it. The original v1 prompt remains unchanged. Cold-open montages and trailers are excluded. Rejected final cuts can be replaced from the saved shortlist, with bounded retries to limit API use. A sentence-level refinement pass can extend or move a cut before a final context review, and silence-limited padding avoids hard edges without borrowing the next speaker’s words.
-5. **Export:** FFmpeg renders checked selections as MP4 files at the original dimensions, with H.264 CRF 17 and AAC audio. Clips can be previewed and downloaded in the app.
+5. **Export:** FFmpeg renders checked selections as MP4 files at the original dimensions, with H.264 CRF 17 and AAC audio. Clips are already saved on this Mac. Preview them in Moment, use **Show in Finder** to locate the originals, or **Save a copy…** for an additional browser download.
+
+### Working with saved projects
+
+- The project library reads every saved job from `.data/jobs`, independently of browser history. **Remove from recent** hides a project without removing its files, and **Show all projects** includes hidden projects so they can be restored.
+- **Delete project files…** requires an in-app confirmation and removes only that project's directory. It keeps the user's original imported file, separately saved copies, other projects and shared YouTube downloads. Active workers must finish stopping before deletion is allowed.
+- **Find different clips** lets you change preferences and creates a new project using the saved source and transcript. It skips downloading and transcription, but uses API credits for fresh selection and review. It snapshots the transcript and links or copies the source so deleting an earlier project cannot break the new one.
+- Processing continues after closing the tab while Moment is running and the Mac stays awake. Keep the tab open until an import finishes. Open a running project in the library to follow it again. Temporary connection loss triggers reconnection, and leaving a project view does not cancel it. **Stop processing** is explicit.
+- Progress shows processing stages. Percentages are shown only for measured file import and source-download transfers, not as an estimated overall completion percentage.
 
 A transcript without usable sentence boundaries returns an error, rather than a misleading successful empty session. A readable transcript may still yield fewer than five clips if none of the other candidates pass review. Word alignment and editorial checks reduce incomplete cuts but cannot guarantee perfect timing or judgment.
 
@@ -44,6 +52,7 @@ A transcript without usable sentence boundaries returns an error, rather than a 
 | Path | Responsibility |
 | --- | --- |
 | `server.py` | Loopback HTTP API, input validation and local media delivery |
+| `project_library.py` | Disk-backed project listing, Finder reveal, visibility, deletion and input reuse |
 | `video_pipeline.py` | Job state, cancellation and download/transcribe/select/export orchestration |
 | `media_source.py` | Original-language audio selection and Node.js discovery |
 | `transcribe.py` | Separate local Whisper process and progress snapshots |
@@ -52,7 +61,7 @@ A transcript without usable sentence boundaries returns an error, rather than a 
 | `clip_boundaries.py` | Sentence guards, eligible ranges and pipeline version |
 | `openai_editor.py` | Structured OpenAI requests and safe error messages |
 | `local_config.py` | Server-only settings from `.env` |
-| `frontend/src/` | React interface and browser-local session history |
+| `frontend/src/` | React interface, disk-backed project library and reconnecting job views |
 | `legacy/` | Earlier HTML and Apple-model experiments, not served or executed |
 
 ## Local data and privacy
@@ -61,7 +70,7 @@ A transcript without usable sentence boundaries returns an error, rather than a 
 
 Source audio, video, transcripts and exports stay in `.data`. Transcript excerpts, clip preferences and candidate text are sent to OpenAI for selection and review with `store: false`, and API calls can incur charges. Source media is not uploaded to OpenAI. There are no analytics or remote fonts.
 
-Each job has a `job.json`, `transcript.json`, `transcription-progress.json` and, after selection begins, `selection-diagnostics.json`. Failed jobs retain `error.txt`. Original-audio downloads use a versioned cache so older dubbed downloads cannot be reused accidentally. Completed clips are reused only for matching URLs, preferences, pipeline versions and OpenAI models. Up to eight sessions are stored in the browser.
+Each job has a `job.json`, `transcript.json`, `transcription-progress.json` and, after selection begins, `selection-diagnostics.json`. Failed jobs retain `error.txt`. Original-audio downloads use a versioned cache so older dubbed downloads cannot be reused accidentally. Completed clips are reused only for matching URLs, preferences, pipeline versions and OpenAI models. All projects remain discoverable on disk, including stopped jobs and jobs that need attention. Project visibility is stored in `job.json`; the browser stores only the theme preference.
 
 ## Checks
 

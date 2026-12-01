@@ -3,6 +3,7 @@
 import json, mimetypes, re, subprocess
 from urllib.parse import unquote, parse_qs
 import video_pipeline as pipeline
+import project_library as library
 import local_config
 from clip_selection import select
 from pathlib import Path
@@ -35,6 +36,8 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():
             return self.send(403, {})
         request_path = self.path.split("?")[0]
+        if request_path == "/api/projects":
+            return self.send(200, {"projects": library.list_projects()})
         if request_path == "/api/health":
             try:
                 local_config.api_key()
@@ -56,13 +59,18 @@ class Handler(BaseHTTPRequestHandler):
                 job = pipeline.find_existing(
                     query.get("url", [""])[0], query.get("focus", [""])[0]
                 )
-                return self.send(200, {"job": job})
+                return self.send(200, {"job": library.describe(job) if job else None})
             except ValueError as e:
                 return self.send(400, {"error": str(e)})
         match = re.fullmatch(r"/api/jobs/([a-f0-9]{32})", request_path)
         if match:
-            job = pipeline.get(match[1])
-            return self.send(200 if job else 404, job or {})
+            try:
+                with pipeline.STATE_LOCK:
+                    job = pipeline.get(match[1])
+                    data = library.describe(job) if job else None
+                return self.send(200 if data else 404, data or {"error": "This project is no longer on this Mac."})
+            except (ValueError, OSError):
+                return self.send(404, {"error": "This project is no longer on this Mac."})
         media = re.fullmatch(
             r"/media/([a-f0-9]{32})/(clip-[1-5]\.mp4|poster\.jpg)", request_path
         )
@@ -149,6 +157,13 @@ class Handler(BaseHTTPRequestHandler):
     def do_DELETE(self):
         if not self.allowed():
             return self.send(403, {})
+        project = re.fullmatch(r"/api/projects/([a-f0-9]{32})", self.path)
+        if project:
+            try:
+                library.delete_project(project[1])
+                return self.send(200, {"deleted": True})
+            except (ValueError, OSError) as e:
+                return self.send(400, {"error": str(e)})
         match = re.fullmatch(r"/api/jobs/([a-f0-9]{32})", self.path)
         if not match:
             return self.send(404, {})
@@ -159,8 +174,25 @@ class Handler(BaseHTTPRequestHandler):
         if not self.allowed():
             return self.send(403, {})
         try:
-            local_config.api_key()
             size = int(self.headers.get("Content-Length", 0))
+            action = re.fullmatch(r"/api/projects/([a-f0-9]{32})/(reveal|visibility|retry)", self.path)
+            if action:
+                if self.headers.get_content_type() != "application/json" or not 0 < size <= 10000:
+                    return self.send(400, {"error": "Invalid project action."})
+                data = json.loads(self.rfile.read(size))
+                if not isinstance(data, dict):
+                    raise ValueError("Invalid project action.")
+                job_id, operation = action.groups()
+                if operation == "reveal":
+                    library.reveal(job_id, data.get("clip"))
+                    return self.send(200, {"revealed": True})
+                if operation == "visibility":
+                    if not isinstance(data.get("hidden"), bool):
+                        raise ValueError("Choose whether to hide this project.")
+                    return self.send(200, library.set_hidden(job_id, data["hidden"]))
+                local_config.api_key()
+                return self.send(202, library.retry(job_id, data.get("focus", ""), select))
+            local_config.api_key()
             if self.path == "/api/jobs/upload":
                 name = Path(unquote(self.headers.get("X-Filename", "video.mp4"))).name
                 ext = Path(name).suffix.lower()
@@ -183,7 +215,7 @@ class Handler(BaseHTTPRequestHandler):
                     job,
                     status="uploading",
                     stage="upload",
-                    message="Receiving your video…",
+                    message="Importing your video…",
                 )
                 try:
                     with path.open("wb") as f:
@@ -290,7 +322,7 @@ class Handler(BaseHTTPRequestHandler):
                 pipeline.MODEL_LOCK.release()
         except ValueError as e:
             self.send(400, {"error": str(e)})
-        except (OSError, RuntimeError, subprocess.TimeoutExpired, KeyError) as e:
+        except (OSError, RuntimeError, subprocess.SubprocessError, KeyError) as e:
             self.send(503, {"error": str(e)[:500]})
 
 

@@ -20,12 +20,13 @@ from media_source import (
     audio_details,
 )
 from pathlib import Path
-from urllib.parse import urlparse, parse_qs
+from urllib.parse import urlparse, parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent
 DATA = ROOT / ".data" / "jobs"
 DATA.mkdir(parents=True, exist_ok=True)
 JOBS = {}
+WORKERS = {}
 STATE_LOCK = threading.RLock()
 MODEL_LOCK = threading.Lock()
 TRANSCRIPTION_LOCK = threading.Lock()
@@ -154,7 +155,7 @@ def find_existing(url, focus=""):
                 item["status"] == "complete"
                 and item.get("clips")
                 and all(
-                    (DATA / item["id"] / Path(c["video"]).name).is_file()
+                    (DATA / item["id"] / Path(urlsplit(c["video"]).path).name).is_file()
                     for c in item["clips"]
                 )
             ):
@@ -699,7 +700,7 @@ def run(job, selector, source=None):
     try:
         update(job, status="processing")
         local_config.api_key()
-        if job["kind"] == "youtube":
+        if job["kind"] == "youtube" and source is None:
             source = download(job)
         transcript_from = job.get("transcript_from")
         if transcript_from:
@@ -757,4 +758,19 @@ def run(job, selector, source=None):
 
 
 def start(job, selector, source=None):
-    threading.Thread(target=run, args=(job, selector, source), daemon=True).start()
+    def work():
+        try:
+            run(job, selector, source)
+        finally:
+            with STATE_LOCK:
+                WORKERS.pop(job["id"], None)
+
+    with STATE_LOCK:
+        worker = threading.Thread(target=work, daemon=True)
+        WORKERS[job["id"]] = worker
+        worker.start()
+
+
+def worker_active(job_id):
+    with STATE_LOCK:
+        return job_id in WORKERS
