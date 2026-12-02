@@ -80,6 +80,27 @@ class ProjectLibraryTests(unittest.TestCase):
         self.assertTrue(library.describe(job)["clips"][0]["available"])
         self.assertEqual(pipeline.find_existing(job["url"])["id"], job["id"])
 
+    def test_finder_changes_are_reflected_without_restarting_server(self):
+        job = self.project()
+        clip = self.data / job["id"] / "clip-1.mp4"
+        moved = self.root / "moved-clip.mp4"
+        clip.rename(moved)
+        self.assertFalse(library.describe(pipeline.get(job["id"]))["clips"][0]["available"])
+        moved.rename(clip)
+        self.assertTrue(library.describe(pipeline.get(job["id"]))["clips"][0]["available"])
+        (self.data / job["id"]).rename(self.root / "moved-project")
+        self.assertEqual(library.list_projects(), [])
+        with self.assertRaises(ValueError):
+            library.describe(pipeline.get(job["id"]))
+
+    def test_project_size_includes_nested_working_files(self):
+        job = self.project()
+        before = library.describe(job)["storage_bytes"]
+        revisions = self.data / job["id"] / "revisions"
+        revisions.mkdir()
+        (revisions / "saved.mp4").write_bytes(b"another version")
+        self.assertEqual(library.describe(job)["storage_bytes"] - before, len(b"another version"))
+
     def test_delete_removes_only_selected_project(self):
         job, other = self.project(), self.project()
         original = self.root / "original.mp4"

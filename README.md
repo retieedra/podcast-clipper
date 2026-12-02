@@ -39,6 +39,8 @@ For UI development, run the Python server and `npm run dev` inside `frontend`. V
 
 ### Working with saved projects
 
+- Results recheck file availability every five seconds and when the window regains focus. Moving or deleting a clip in Finder hides its file actions and shows recovery guidance. Restoring it brings the player and file actions back. Moving or deleting an open project folder returns to the input screen with an explanation.
+- Project rows show creation time and preferences so repeated runs of one episode can be distinguished. Deletion confirmation names the exact project and date, and shows the total size including nested working files.
 - The project library reads every saved job from `.data/jobs`, independently of browser history. **Remove from recent** hides a project without removing its files, and **Show all projects** includes hidden projects so they can be restored.
 - **Delete project files…** requires an in-app confirmation and removes only that project's directory. It keeps the user's original imported file, separately saved copies, other projects and shared YouTube downloads. Active workers must finish stopping before deletion is allowed.
 - **Find different clips** lets you change preferences and creates a new project using the saved source and transcript. It skips downloading and transcription, but uses API credits for fresh selection and review. It snapshots the transcript and links or copies the source so deleting an earlier project cannot break the new one.

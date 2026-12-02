@@ -10,6 +10,7 @@ import {
   MoreHorizontal,
   Trash2,
   Check,
+  X,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -90,10 +91,18 @@ function sessionFromJob(j: Job): Session {
   };
 }
 function projectStatus(s: Session) {
-  if (s.status === "complete") return `${s.clips?.length || 0} ${(s.clips?.length || 0) === 1 ? "clip" : "clips"}`;
+  if (s.status === "complete") {
+    const missing = s.clips?.filter(c => c.available === false).length || 0;
+    return `${s.clips?.length || 0} ${(s.clips?.length || 0) === 1 ? "clip" : "clips"}${missing ? ` · ${missing} missing` : ""}`;
+  }
   if (s.status === "error") return "Needs attention";
   if (s.status === "cancelled") return s.busy ? "Stopping…" : "Stopped";
   return s.status === "uploading" ? "Importing video" : "Processing";
+}
+function projectDate(date: string) {
+  return new Date(date).toLocaleString(undefined, {
+    month: "short", day: "numeric", hour: "numeric", minute: "2-digit",
+  });
 }
 function storageSize(bytes = 0) {
   return bytes >= 1024 ** 3 ? `${(bytes / 1024 ** 3).toFixed(1)} GB` : `${(bytes / 1024 ** 2).toFixed(1)} MB`;
@@ -135,6 +144,8 @@ export default function App() {
     [retryProject, setRetryProject] = useState<Session | null>(null),
     [retryFocus, setRetryFocus] = useState(""),
     [reconnecting, setReconnecting] = useState(false);
+  const [notice, setNotice] = useState(""),
+    [fileStatusError, setFileStatusError] = useState("");
   const [file, setFile] = useState<File | null>(null),
     [videoUrl, setVideoUrl] = useState(""),
     [dragging, setDragging] = useState(false);
@@ -218,13 +229,52 @@ export default function App() {
           setLibraryError("");
         }
       } catch {
-        if (!stopped) setLibraryError("Cannot reach your project library. Reconnecting automatically. Your files are still on this Mac.");
+        if (!stopped) setLibraryError("Cannot reach your project library. It will appear when Moment reconnects automatically.");
       }
       if (!stopped) timer = setTimeout(refresh, 5000);
     }
     void refresh();
     return () => { stopped = true; clearTimeout(timer); };
   }, []);
+  // Finder and other tabs can change saved files while this result stays open.
+  useEffect(() => {
+    const id = active?.jobId;
+    if (!id || view !== "results") return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout>;
+    let checking = false;
+    async function checkFiles() {
+      if (checking || controller.signal.aborted) return;
+      checking = true;
+      clearTimeout(timer);
+      try {
+        const data = await requestJson(`/api/jobs/${id}`, { signal: controller.signal }) as Job;
+        if (controller.signal.aborted) return;
+        setFileStatusError("");
+        setActive(sessionFromJob(data));
+        setClips(formatClips(data.clips));
+      } catch (e) {
+        if (controller.signal.aborted) return;
+        if ((e as { status?: number }).status === 404) {
+          setActive(null); setClips([]); setDetail(null); setView("upload");
+          setFile(null); setFocus(""); setUrl(""); setExisting(null); setError("");
+          setNotice("This project's folder was moved or deleted. Choose another project or add a source.");
+        } else {
+          setFileStatusError("Cannot check saved files while Moment is disconnected. Reconnecting automatically…");
+        }
+      } finally {
+        checking = false;
+        if (!controller.signal.aborted) timer = setTimeout(checkFiles, 5000);
+      }
+    }
+    setFileStatusError("");
+    void checkFiles();
+    window.addEventListener("focus", checkFiles);
+    return () => {
+      controller.abort(); clearTimeout(timer);
+      window.removeEventListener("focus", checkFiles);
+    };
+  }, [active?.jobId, view]);
   function save(data: Partial<Session> & { title: string; kind: string }) {
     const s = { id: data.jobId || data.id || crypto.randomUUID(), date: new Date().toISOString(), focus: focus.trim(), ...data } as Session;
     if (s.jobId) {
@@ -265,16 +315,28 @@ export default function App() {
   }
   async function manageProject(action: "reveal" | "visibility" | "delete") {
     if (!manage?.jobId) return;
+    const target = manage;
     setActionBusy(true); setActionError("");
     try {
       if (action === "delete") {
         await requestJson(`/api/projects/${manage.jobId}`, { method: "DELETE" });
-        if (active?.jobId === manage.jobId) { setActive(null); setClips([]); setView("upload"); }
+        if (active?.jobId === manage.jobId) {
+          setActive(null); setClips([]); setDetail(null); setView("upload");
+          setFile(null); setFocus(""); setUrl(""); setExisting(null); setError("");
+        }
       } else {
         await projectAction(manage.jobId, action, action === "visibility" ? { hidden: !manage.hidden } : {});
       }
       setManage(null); setDeleteConfirm(false);
-      await refreshLibrary();
+      if (action === "delete") {
+        setSessions(old => old.filter(s => s.id !== target.id));
+        setNotice(`Deleted project files for “${target.title}” (${projectDate(target.date)}).`);
+      } else if (action === "visibility") {
+        setSessions(old => old.map(s => s.id === target.id ? { ...s, hidden: !target.hidden } : s));
+        setNotice(target.hidden ? "Project restored to recent." : "Removed from recent. Find it under Show all projects. Its files are still saved.");
+      }
+      try { await refreshLibrary(); }
+      catch { setLibraryError("Your change was saved. Reconnecting to refresh the project library…"); }
     } catch (e) { setActionError((e as Error).message); }
     finally { setActionBusy(false); }
   }
@@ -291,6 +353,7 @@ export default function App() {
     setJob(null);
     jobId.current = null;
     setError("");
+    setNotice("");
     setPercent(0);
     setReconnecting(false);
     setProgress("Opening your episode…");
@@ -502,6 +565,7 @@ export default function App() {
           : job?.stage === "transcript"
             ? 1
             : 0;
+  const managed = sessions.find(s => s.id === manage?.id) || manage;
   return (
     <>
       <div className="edge-waves" aria-hidden="true">
@@ -536,6 +600,7 @@ export default function App() {
         </div>
       </header>
       <main>
+        {notice && <div className="action-notice" role="status"><span>{notice}</span><Button variant="ghost" size="icon" aria-label="Dismiss message" onClick={() => setNotice("")}><X size={16} /></Button></div>}
         <div className={"intro" + (view !== "upload" ? " intro-compact" : "")}>
           <div className="intro-copy">
             <h1>Find your next clip.</h1>
@@ -798,9 +863,10 @@ export default function App() {
                 </Button>
               </div>
               <div className="saved-project-row">
-                <p>Saved on this Mac · Original video format</p>
+                <p>{clips.some(c => c.available === false) ? "Some clip files are missing" : "Saved on this Mac"} · Original video format</p>
                 {active?.can_retry && <Button variant="link" className="text-button" onClick={() => showRetry(active)}>Find different clips <ArrowRight size={13} /></Button>}
               </div>
+              {fileStatusError && <p className="connection-note" role="status">{fileStatusError}</p>}
               {error && <p role="alert" className="error">{error}</p>}
               {!clips.length && (
                 <p className="panel-description">
@@ -824,7 +890,7 @@ export default function App() {
                     className={"clip" + (c.video ? " video-clip" : "")}
                     key={i}
                   >
-                    {c.video && c.available === false && <p className="local-note">This clip file is no longer on this Mac. Find different clips to create a new set.</p>}
+                    {c.video && c.available === false && <p className="missing-file">This clip was moved or deleted from its project folder. {active?.can_retry ? "Put it back in that folder, or use Find different clips to create a new set." : "Put it back in that folder, or add the source again."}</p>}
                     {c.video && c.available !== false && (
                       <video
                         controls
@@ -884,36 +950,39 @@ export default function App() {
                 <span className="session-icon"><Play size={17} /></span>
                 <span className="session-info">
                   <strong>{s.title}</strong>
-                  <small>{new Date(s.date).toLocaleDateString(undefined, { month: "short", day: "numeric" })} · {projectStatus(s)}{s.hidden ? " · Hidden from recent" : ""}</small>
+                  <small>{projectDate(s.date)} · {projectStatus(s)}{s.hidden ? " · Hidden from recent" : ""}</small>
+                  {s.focus && <span className="session-focus">{s.focus}</span>}
                 </span>
                 <ArrowUpRight size={13} />
               </button>
-              <Button variant="ghost" size="icon-sm" className="remove-session" aria-label={"Manage project " + s.title} onClick={() => { setManage(s); setDeleteConfirm(false); setActionError(""); }}><MoreHorizontal size={16} /></Button>
+              <Button variant="ghost" size="icon" className="remove-session" aria-label={"Manage project " + s.title + ", " + projectDate(s.date)} onClick={() => { setManage(s); setDeleteConfirm(false); setActionError(""); }}><MoreHorizontal size={18} /></Button>
             </div>
           ))}
           {!libraryError && !sessions.some(s => showHidden || !s.hidden) && <p className="empty-history">{sessions.length ? "No recent projects. Choose Show all projects to find saved work." : "Your saved projects will appear here."}</p>}
         </section>
       </main>
       <Dialog open={!!manage} onOpenChange={open => { if (!open && !actionBusy) { setManage(null); setDeleteConfirm(false); } }}>
-        <DialogContent className="moment-dialog project-dialog">
+        <DialogContent className="moment-dialog project-dialog" showCloseButton={!actionBusy}>
           <DialogTitle>{deleteConfirm ? "Delete project files?" : manage?.title}</DialogTitle>
-          <DialogDescription>{deleteConfirm ? "This permanently deletes this project's clips, transcript and imported source from Moment. Your original imported file, separately saved copies, other projects and shared YouTube downloads are kept." : `${storageSize(manage?.storage_bytes)} in this project. Removing it from recent keeps all files.`}</DialogDescription>
+          {deleteConfirm && <p className="delete-project-name">{manage?.title}</p>}
+          <p className="project-identity">{manage && projectDate(manage.date)} · {storageSize(managed?.storage_bytes)}</p>
+          <DialogDescription>{deleteConfirm ? "Permanently delete all files in this project folder, including clips, transcript and working source. This cannot be undone in Moment. Your original imported file, separately saved copies, other projects and shared YouTube downloads are kept." : "Removing this project from recent keeps all its files. Deleting project files removes the working files from this Mac."}</DialogDescription>
           {actionError && <p role="alert" className="error">{actionError}</p>}
           <div className="project-menu">
             {deleteConfirm ? <>
-              <Button variant="destructive" disabled={actionBusy} onClick={() => void manageProject("delete")}>Delete project files</Button>
-              <Button variant="outline" disabled={actionBusy} onClick={() => setDeleteConfirm(false)}>Keep project</Button>
+              <Button variant="outline" autoFocus disabled={actionBusy} onClick={() => setDeleteConfirm(false)}>Keep project</Button>
+              <Button variant="destructive" className="delete-files" disabled={actionBusy} onClick={() => void manageProject("delete")}>{actionBusy ? "Deleting…" : "Delete project files"}</Button>
             </> : <>
               <Button variant="outline" disabled={actionBusy} onClick={() => void manageProject("reveal")}><FolderOpen size={15} />Show in Finder</Button>
               <Button variant="outline" disabled={actionBusy} onClick={() => void manageProject("visibility")}>{manage?.hidden ? "Restore to recent" : "Remove from recent"}</Button>
-              <Button variant="outline" disabled={actionBusy || manage?.busy || ["queued", "processing", "uploading"].includes(manage?.status || "")} onClick={() => setDeleteConfirm(true)}><Trash2 size={15} />Delete project files…</Button>
-              {(manage?.busy || ["queued", "processing", "uploading"].includes(manage?.status || "")) && <p className="local-note">Stop processing before deleting this project.</p>}
+              <Button variant="outline" disabled={actionBusy || managed?.busy || ["queued", "processing", "uploading"].includes(managed?.status || "")} onClick={() => setDeleteConfirm(true)}><Trash2 size={15} />Delete project files…</Button>
+              {(managed?.busy || ["queued", "processing", "uploading"].includes(managed?.status || "")) && <p className="local-note">Stop processing before deleting this project.</p>}
             </>}
           </div>
         </DialogContent>
       </Dialog>
       <Dialog open={!!retryProject} onOpenChange={open => { if (!open && !actionBusy) setRetryProject(null); }}>
-        <DialogContent className="moment-dialog project-dialog">
+        <DialogContent className="moment-dialog project-dialog" showCloseButton={!actionBusy}>
           <DialogTitle>Find different clips</DialogTitle>
           <DialogDescription>Reuse the saved video and transcript from {retryProject?.title}. This creates a new project and uses API credits for a new selection.</DialogDescription>
           <label htmlFor="retry-focus">What moments are you looking for?</label>

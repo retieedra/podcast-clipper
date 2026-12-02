@@ -62,7 +62,7 @@ def describe(job):
         busy=pipeline.worker_active(job["id"]),
         storage_bytes=sum(
             p.stat().st_size
-            for p in base.iterdir()
+            for p in base.rglob("*")
             if p.is_file() and not p.is_symlink()
         ),
     )
