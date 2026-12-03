@@ -15,6 +15,7 @@ class EditorialTests(unittest.TestCase):
                 self.candidate(i * 100, 35 if i == 0 else 65),
                 speech_start=i * 100,
                 speech_end=i * 100 + (35 if i == 0 else 65),
+                discovery_version=pipeline.VERSION,
             )
             for i in range(6)
         ]

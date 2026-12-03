@@ -2,7 +2,7 @@
 
 import re
 
-VERSION = "spoken-hook-payoff-tail-v7"
+VERSION = "three-lenses-context-path-v8"
 
 
 def ends_sentence(text):

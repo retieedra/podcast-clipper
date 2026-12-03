@@ -14,6 +14,8 @@ def editorial_prompt(name):
         (folder / name).read_text()
         + "\n\n"
         + (folder / "clip-story-structure-v1.txt").read_text()
+        + "\n\n"
+        + (folder / "clip-context-decision-v1.txt").read_text()
     )
 
 

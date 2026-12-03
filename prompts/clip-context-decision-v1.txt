@@ -1,0 +1,8 @@
+SHARED CONTEXT DECISION PATH
+Apply these questions to the actual spoken cut, not its generated title:
+1. Can a new viewer identify the subject, situation and claim from the opening? Check pronouns, references such as "that", and answers such as "because" or "yes" against the preceding turns.
+2. Does the answer need the interviewer's question to make sense? If yes, include the complete relevant question and answer in one contiguous range. If no, start at the first strong self-contained sentence. A self-contained answer may still keep a question that materially improves the spoken setup. Do not force a question quota or label a speaker's rhetorical question as an interview exchange.
+3. If the question is itself dependent on earlier context, include the necessary setup only when the whole contiguous cut remains clear and within 30–90 seconds. Otherwise reject the candidate. Never replace missing spoken context with a title, invented question or rewritten speech.
+4. Does the middle explain or demonstrate the opening claim? Keep the supporting reasoning, example or comparison. Reject an unsupported tease.
+5. Does the ending deliver the promised point and retain necessary caveats? Read the following context. Extend through the conclusion or qualification when possible, without ending on the next unanswered question. Reject a cut that cannot finish within the duration limit.
+During discovery, select a valid range. During refinement, adjust the range using the supplied sentences. During ranking or final review, reject invalid candidates rather than inventing boundaries. A discovery label is a search provenance label, not proof of quality: judge the transcript again.

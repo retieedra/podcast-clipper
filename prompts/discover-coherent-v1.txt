@@ -1,0 +1,4 @@
+DISCOVERY PASS: A COHERENT IDEA
+For this pass, return at most TWO candidates. Look for one specific idea developed enough for a new viewer to follow: a clear claim or problem, an explanation or concrete example, and a useful conclusion. The idea does not have to be contrarian or surprising.
+In payoff, explain what the viewer understands by the end and identify the source's supporting explanation. Avoid generic motivation, a topic mention without development, and a punchy opening without a conclusion. Use angle explanation or practical as appropriate.
+Return fewer candidates, including none, if the source does not contain a complete, worthwhile example. Shared context, duration and faithful-cut rules still apply.

@@ -9,11 +9,14 @@ import local_config
 import video_pipeline as pipeline
 from openai_editor import generate, editorial_prompt
 from clip_boundaries import mark_boundaries, eligible_ranges
+from discovery_lenses import LENSES
 
 ROOT = Path(__file__).resolve().parent
 
 
-def select(rows, focus="", review=True):
+def select(rows, focus="", review=True, lens=None):
+    if lens is not None and lens not in LENSES:
+        raise ValueError("Unknown discovery lens.")
     local_config.api_key()
     focus = pipeline.validate_focus(focus)
     if not isinstance(rows, list) or not rows or len(rows) > 500:
@@ -50,15 +53,21 @@ def select(rows, focus="", review=True):
     if len(ranges) > 250:
         raise ValueError("Choose a shorter excerpt with fewer possible cuts.")
     transcript = pipeline.focus_context(focus) + transcript
+    prompt = editorial_prompt("clip-editor-v3.txt")
+    limit = 3
+    if lens is not None:
+        prompt += "\n\n" + (ROOT / "prompts" / LENSES[lens][1]).read_text()
+        limit = 2
     cuts = generate(
-        editorial_prompt("clip-editor-v3.txt"),
+        prompt,
         transcript,
         ranges,
+        max_clips=limit,
         editorial=True,
     )
     used = set()
     valid = []
-    for c in cuts[:3]:
+    for c in cuts[:limit]:
         if c["range"] not in ranges:
             continue
         a, b = map(int, re.findall(r"\d+", c["range"]))

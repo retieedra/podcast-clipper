@@ -13,6 +13,7 @@ import local_config
 from openai_editor import generate, editorial_prompt
 from editorial_refinement import MAX_CLIPS, diverse_set, refine_clips, overlaps
 from clip_boundaries import VERSION, mark_boundaries, eligible_ranges
+from discovery_lenses import LENSES
 from media_source import (
     CACHE_VERSION,
     node_runtime,
@@ -505,34 +506,65 @@ def discover_candidates(job, rows, selector):
         "sections": len(batches),
         "eligible_ranges": [len(eligible_ranges(batch)) for batch in batches],
         "accepted_per_section": [],
+        "discovery_version": VERSION,
+        "passes": [],
     }
     if not any(diagnostics["eligible_ranges"]):
         raise RuntimeError(
             "The transcript has no usable sentence boundaries for 30–90 second clips. Check the source audio and try again."
         )
     for i, batch in enumerate(batches):
-        check(job)
-        update(
-            job,
-            stage="select",
-            message=f"Finding moments: section {i+1} of {len(batches)}…",
-            percent=60 + int(i / max(1, len(batches)) * 18),
-            section=i + 1,
-            sections=len(batches),
-        )
-        with MODEL_LOCK:
+        section_count = 0
+        for j, (lens, (label, _)) in enumerate(LENSES.items()):
             check(job)
-            choices = selector(batch, focus=job.get("focus", ""), review=False)["clips"]
-        diagnostics["accepted_per_section"].append(len(choices))
-        (DATA / job["id"] / "selection-diagnostics.json").write_text(
-            json.dumps(diagnostics)
-        )
-        for c in choices:
-            if not any(
-                abs(c["start"] - x["start"]) < 8 and abs(c["end"] - x["end"]) < 8
-                for x in candidates
-            ):
-                candidates.append(c)
+            update(
+                job,
+                stage="select",
+                message=f"Looking for {label}: section {i+1} of {len(batches)}…",
+                percent=60 + int((i + j / len(LENSES)) / len(batches) * 18),
+                section=i + 1,
+                sections=len(batches),
+            )
+            with MODEL_LOCK:
+                check(job)
+                choices = selector(
+                    batch, focus=job.get("focus", ""), review=False, lens=lens
+                )["clips"]
+            check(job)
+            section_count += len(choices)
+            diagnostics["passes"].append(
+                dict(section=i + 1, lens=lens, candidates=len(choices))
+            )
+            for c in choices:
+                duplicate = next(
+                    (
+                        x
+                        for x in candidates
+                        if abs(c["start"] - x["start"]) < 8
+                        and abs(c["end"] - x["end"]) < 8
+                    ),
+                    None,
+                )
+                if duplicate is not None:
+                    duplicate["discovery_reasons"][lens] = c["reason"]
+                    if lens not in duplicate["discovery_lenses"]:
+                        duplicate["discovery_lenses"].append(lens)
+                else:
+                    candidates.append(
+                        dict(
+                            c,
+                            discovery_version=VERSION,
+                            discovery_lenses=[lens],
+                            discovery_reasons={lens: c["reason"]},
+                        )
+                    )
+            (DATA / job["id"] / "selection-diagnostics.json").write_text(
+                json.dumps(diagnostics)
+            )
+        diagnostics["accepted_per_section"].append(section_count)
+    (DATA / job["id"] / "selection-diagnostics.json").write_text(
+        json.dumps(diagnostics)
+    )
     return candidates
 
 
@@ -542,6 +574,10 @@ def choose(job, rows, selector):
         candidates = json.loads(
             (DATA / candidates_from / "candidates.json").read_text()
         )
+        if not candidates or any(
+            c.get("discovery_version") != VERSION for c in candidates
+        ):
+            candidates = discover_candidates(job, rows, selector)
     else:
         candidates = discover_candidates(job, rows, selector)
     if not candidates:
@@ -563,7 +599,7 @@ def choose(job, rows, selector):
                 percent=79,
             )
             body = focus_context(job.get("focus", "")) + "\n\n".join(
-                f'C{i}: {c["title"]} | {c["end"]-c["start"]:.1f} seconds | {c.get("format")} | {c.get("angle")}\n{c["reason"]}\n{c["quote"]}'
+                f'C{i}: {c["title"]} | {c["end"]-c["start"]:.1f} seconds | {c.get("format")} | {c.get("angle")}\n{c["reason"]}\nDiscovery reasons: {json.dumps(c.get("discovery_reasons", {}))}\n{c["quote"]}\nBefore: {c.get("context_before", "")}\nAfter: {c.get("context_after", "")}'
                 for i, c in enumerate(batch)
             )
             with MODEL_LOCK:

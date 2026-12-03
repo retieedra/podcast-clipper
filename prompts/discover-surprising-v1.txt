@@ -1,0 +1,4 @@
+DISCOVERY PASS: A SURPRISING RESULT
+For this pass, return at most TWO candidates. Look for a specific outcome that differs from an expectation established in the source, with an explanation or concrete evidence of what happened. This may be a speaker's personal expectation and does not need to challenge a mainstream belief.
+In payoff, identify the expected outcome, the actual outcome and the source's explanation or evidence. Explain what makes the result surprising, rather than merely calling it surprising. A large number, novelty or a dramatic reaction alone is insufficient. Do not invent a causal mechanism, a consensus, or certainty the speaker does not provide.
+Preserve the comparison and qualifications needed to understand the result. Use angle unexpected for qualifying candidates. Return none if the contrast or support is missing. Shared context, duration and faithful-cut rules still apply.

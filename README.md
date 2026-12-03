@@ -49,6 +49,14 @@ For UI development, run the Python server and `npm run dev` inside `frontend`. V
 
 A transcript without usable sentence boundaries returns an error, rather than a misleading successful empty session. A readable transcript may still yield fewer than five clips if none of the other candidates pass review. Word alignment and editorial checks reduce incomplete cuts but cannot guarantee perfect timing or judgment.
 
+### How Moment looks for an interesting idea
+
+Each transcript section gets three separate discovery calls: a coherent explanation, a supported contrarian take, and a surprising result. Each pass returns up to two candidates and may return none. Contrarian and surprising passes must identify an expectation grounded in the speech and the explanation or evidence for the contrast. A speaker's personal expectation is not treated as mainstream consensus.
+
+Candidates with nearly identical boundaries are merged, retaining the discovery reasons from each pass. Shared ranking, sentence refinement and final review still select at most five non-overlapping clips, with no quota for each discovery category. All editorial stages receive the same context decision path: include a question when its answer needs it, retain necessary setup, explanation and qualifications, and reject a thought that cannot finish within 30–90 seconds. These are model instructions and review gates, not a guarantee of semantic correctness.
+
+This uses three discovery calls per usable section instead of one, so it increases API cost and processing time. The section diagnostics and candidate JSON record the passes and their provenance. Old candidate caches are rediscovered under the new version while saved transcripts remain reusable. Existing prompt versions are preserved, with new lens and context instructions composed around the common rules. Mocked regression tests verify orchestration and cache behavior. Whether these prompts improve posting quality still needs a comparison on fresh episodes.
+
 ## Code map
 
 | Path | Responsibility |

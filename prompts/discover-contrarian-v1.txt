@@ -1,0 +1,4 @@
+DISCOVERY PASS: A SUPPORTED CONTRARIAN TAKE
+For this pass, return at most TWO candidates. Look for a speaker challenging an identifiable conventional belief, common practice or stated prior assumption AND explaining why, using reasoning or a concrete example within the cut.
+In payoff, identify the expectation, the speaker's alternative claim and the support actually present in the speech. The source must state or clearly describe the expectation. Do not invent what everyone believes, assert a mainstream consensus from your own knowledge, or turn a speaker's personal prior belief into society's belief. Attribute the expectation to the speaker when that is all the evidence supports.
+Disagreement, exaggeration and provocative wording alone do not qualify. Keep caveats that limit the claim. Use angle unexpected for qualifying candidates. Return none when the source lacks a supported challenge. Shared context, duration and faithful-cut rules still apply.
