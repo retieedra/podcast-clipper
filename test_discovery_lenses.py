@@ -24,7 +24,7 @@ def candidate(start, reason="One developed idea"):
 
 
 class DiscoveryTests(unittest.TestCase):
-    def test_three_passes_keep_focus_merge_duplicates_and_record_provenance(self):
+    def test_four_passes_keep_focus_merge_duplicates_and_record_provenance(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(
             pipeline, "DATA", Path(folder)
         ), patch.object(pipeline, "JOBS", {}), patch.object(
@@ -40,21 +40,28 @@ class DiscoveryTests(unittest.TestCase):
             def select(rows, **kwargs):
                 calls.append(kwargs)
                 lens = kwargs["lens"]
-                return {"clips": [candidate(100 if lens == "surprising" else 0, lens)]}
+                starts = {
+                    "coherent": 0,
+                    "contrarian": 0,
+                    "surprising": 100,
+                    "statistic": 200,
+                }
+                return {"clips": [candidate(starts[lens], lens)]}
 
             result = pipeline.discover_candidates(job, [], select)
             self.assertEqual([c["lens"] for c in calls], list(LENSES))
             self.assertTrue(
                 all(c["focus"] == "Customer choices" and not c["review"] for c in calls)
             )
-            self.assertEqual(len(result), 2)
+            self.assertEqual(len(result), 3)
+            self.assertEqual(result[2]["discovery_lenses"], ["statistic"])
             self.assertEqual(result[0]["discovery_lenses"], ["coherent", "contrarian"])
             self.assertEqual(result[0]["discovery_reasons"]["contrarian"], "contrarian")
             diagnostics = json.loads(
                 (Path(folder) / job["id"] / "selection-diagnostics.json").read_text()
             )
-            self.assertEqual(len(diagnostics["passes"]), 3)
-            self.assertEqual(diagnostics["accepted_per_section"], [3])
+            self.assertEqual(len(diagnostics["passes"]), 4)
+            self.assertEqual(diagnostics["accepted_per_section"], [4])
 
     def test_cancellation_prevents_the_next_lens_call(self):
         with tempfile.TemporaryDirectory() as folder, patch.object(
@@ -109,7 +116,7 @@ class DiscoveryTests(unittest.TestCase):
                 self.assertTrue(kwargs["editorial"])
                 self.assertIn("SHARED CONTEXT DECISION PATH", args[0])
                 self.assertEqual(args[2], ["S0-S0"])
-        self.assertEqual(len(set(prompts)), 3)
+        self.assertEqual(len(set(prompts)), 4)
 
     def test_unknown_lens_is_rejected_before_any_api_call(self):
         with patch("clip_selection.generate") as generate:

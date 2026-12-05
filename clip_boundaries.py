@@ -2,7 +2,7 @@
 
 import re
 
-VERSION = "three-lenses-context-path-v8"
+VERSION = "four-lenses-statistic-context-v9"
 
 
 def ends_sentence(text):
