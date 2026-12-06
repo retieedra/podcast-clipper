@@ -9,6 +9,15 @@ import server
 from video_pipeline import youtube_url, normalize, group_cues, windows
 
 class PipelineTests(unittest.TestCase):
+ def test_dev_origin_is_allowed_without_trusting_external_hosts(self):
+  handler=object.__new__(server.Handler)
+  handler.server=SimpleNamespace(server_port=4173)
+  for origin in ['http://127.0.0.1:4173','http://localhost:4173','http://127.0.0.1:4174','http://localhost:4174',None]:
+   handler.headers={'Host':'127.0.0.1:4173','Origin':origin}
+   self.assertTrue(handler.allowed())
+  for host,origin in [('evil.test:4173',None),('127.0.0.1:4173','https://evil.test'),('192.168.1.20:4173',None)]:
+   handler.headers={'Host':host,'Origin':origin}
+   self.assertFalse(handler.allowed())
  def test_url_validation(self):
   self.assertEqual(youtube_url('https://youtu.be/T8o96yHj0WU?t=12')[0],'T8o96yHj0WU')
   for url in ['https://youtube.com.evil.test/watch?v=T8o96yHj0WU','file:///etc/passwd','https://user:pass@youtube.com/watch?v=T8o96yHj0WU','https://www.youtube.com/playlist?list=x']:

@@ -27,10 +27,15 @@ class Handler(BaseHTTPRequestHandler):
     def allowed(self):
         port = self.server.server_port
         hosts = {f"127.0.0.1:{port}", f"localhost:{port}"}
-        return self.headers.get("Host") in hosts and self.headers.get("Origin") in {
+        origins = {
             None,
             *("http://" + h for h in hosts),
+            "http://127.0.0.1:4174",
+            "http://localhost:4174",
         }
+        return (
+            self.headers.get("Host") in hosts and self.headers.get("Origin") in origins
+        )
 
     def do_GET(self):
         if not self.allowed():
