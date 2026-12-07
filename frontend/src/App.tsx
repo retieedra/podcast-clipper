@@ -774,7 +774,6 @@ export default function App() {
                   moments
                 </span>
               </div>
-              <p className="local-note">Video stays on this Mac, and transcription runs here. Transcript excerpts and your preferences go to OpenAI to find and review clips, which uses your API credits.</p>
               {error && (
                 <div role="alert" className="error">
                   <p>{error}</p>
