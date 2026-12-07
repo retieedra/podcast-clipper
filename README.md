@@ -102,3 +102,7 @@ Optional Python formatting:
 ```
 
 The internal `/api/select` endpoint and `examples/editor-test.json` support focused smoke tests. They are not additional input modes in the interface.
+
+## Commit dates
+
+Some author dates were reconstructed to space the unpublished history more evenly. They are not verified development dates. Original timestamps and the mapping are preserved in [the commit-history record](docs/commit-history.md).

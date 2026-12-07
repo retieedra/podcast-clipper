@@ -1,0 +1,234 @@
+{
+  "description": "Author dates reconstructed for even presentation of unpublished history. These are not verified development or milestone-completion dates. Original committer timestamps are unchanged.",
+  "published_base_unchanged": "a706e74c052d6428a3ea38afb90ee0079c6f68fa",
+  "original_tip": "e02a23b16bd35615fa62330da523a3846d26f3b7",
+  "reconstructed_tip": "35976a9e2ded6e3503b379c28c9e8af3c9c30dc1",
+  "start": "2026-11-03T10:00:00-05:00",
+  "end": "2026-12-07T10:39:22-05:00",
+  "commits": [
+    {
+      "original_commit": "f7675d13fe6d069ebfcbae61f9f6ef179dd5c63b",
+      "reconstructed_commit": "92ea9c836a10f2da4e789e4a1a649907d33afcbf",
+      "subject": "Checkpoint local selector and studio interface before rollback",
+      "original_author_date": "2026-11-16T12:34:23-05:00",
+      "reconstructed_author_date": "2026-11-03T10:00:00-05:00",
+      "original_committer_date": "2026-11-16T12:34:23-05:00"
+    },
+    {
+      "original_commit": "d099d08546d9e47946411362df6ae9098ebc31a6",
+      "reconstructed_commit": "4cd16a9403656c836d7bccec40e43bcc85cb2c0d",
+      "subject": "Restore previous minimal interface and retain local selector",
+      "original_author_date": "2026-11-16T12:34:33-05:00",
+      "reconstructed_author_date": "2026-11-04T16:14:47-05:00",
+      "original_committer_date": "2026-11-16T12:34:33-05:00"
+    },
+    {
+      "original_commit": "b79c908cb25bb4711885a5694bb055cb6843298a",
+      "reconstructed_commit": "e01490fad87e05fcb53196b207d792775bf4b288",
+      "subject": "Rebuild Moment with themed shadcn interface and local sessions",
+      "original_author_date": "2026-11-16T13:32:28-05:00",
+      "reconstructed_author_date": "2026-11-05T22:29:34-05:00",
+      "original_committer_date": "2026-11-16T13:32:28-05:00"
+    },
+    {
+      "original_commit": "0d25c38c7a0e1f9647137a5a797456bb59802109",
+      "reconstructed_commit": "3c83c1aafc2b6262588d3e7da14bdfe231394d6e",
+      "subject": "Unify Moment around animated pixel crosses on white",
+      "original_author_date": "2026-11-16T13:52:21-05:00",
+      "reconstructed_author_date": "2026-11-07T04:44:22-05:00",
+      "original_committer_date": "2026-11-16T13:52:21-05:00"
+    },
+    {
+      "original_commit": "dc305ba6a1e5dec11447f01faad47f6895122b70",
+      "reconstructed_commit": "10dd89b1cd483fb7a416ab9331adb8e8f7017f6d",
+      "subject": "Refine open layout with sharp three-color pixel waves",
+      "original_author_date": "2026-11-16T14:07:21-05:00",
+      "reconstructed_author_date": "2026-11-08T10:59:09-05:00",
+      "original_committer_date": "2026-11-16T14:07:21-05:00"
+    },
+    {
+      "original_commit": "ea97152286ba6b7249059d88940081b2eb3bbc38",
+      "reconstructed_commit": "cb44753d2bb2a93d3c29cade652f41eb765a5ec9",
+      "subject": "Soften pixel waves into sparse individually shaded dots",
+      "original_author_date": "2026-11-16T14:26:21-05:00",
+      "reconstructed_author_date": "2026-11-09T17:13:57-05:00",
+      "original_committer_date": "2026-11-16T14:26:21-05:00"
+    },
+    {
+      "original_commit": "bb237127ce0806f51d848a6cee734cf4507fcb2e",
+      "reconstructed_commit": "806dc5f1fc7e926dbe85a72d35b364a5d25e25d6",
+      "subject": "Increase saturation and opacity of pixel dots",
+      "original_author_date": "2026-11-16T14:38:24-05:00",
+      "reconstructed_author_date": "2026-11-10T23:28:44-05:00",
+      "original_committer_date": "2026-11-16T14:38:24-05:00"
+    },
+    {
+      "original_commit": "d3a5eff60f734a32f5ea90196c3c944781a1658f",
+      "reconstructed_commit": "b75290531827add4a56a9f9b69c25ac482201a32",
+      "subject": "Strengthen pixel color and keep interface labels clear",
+      "original_author_date": "2026-11-16T14:44:21-05:00",
+      "reconstructed_author_date": "2026-11-12T05:43:32-05:00",
+      "original_committer_date": "2026-11-16T14:44:21-05:00"
+    },
+    {
+      "original_commit": "ddcafc41439a76497c04f3e7f7f01ee64889153c",
+      "reconstructed_commit": "2c9baa5449644bb5f5bd13b1f525f74422f60d10",
+      "subject": "Process video sources locally and export high-quality clips with preferences",
+      "original_author_date": "2026-11-16T15:05:51-05:00",
+      "reconstructed_author_date": "2026-11-13T11:58:19-05:00",
+      "original_committer_date": "2026-11-16T15:05:51-05:00"
+    },
+    {
+      "original_commit": "140fc0c14093e0b2b1072fbfc3481c30f947659b",
+      "reconstructed_commit": "3c584079367b46feac6e9f5bed13da32a5cfd752",
+      "subject": "Add processing flow, prominent episode headings and optional moment input",
+      "original_author_date": "2026-11-16T15:05:51-05:00",
+      "reconstructed_author_date": "2026-11-14T18:13:07-05:00",
+      "original_committer_date": "2026-11-16T15:05:51-05:00"
+    },
+    {
+      "original_commit": "f75904efc23d7d8a89fd520487ad0e8ccf36beee",
+      "reconstructed_commit": "56d359d46ca59038fab9f8447b19f9b5a24059f5",
+      "subject": "Reuse processed episodes and simplify the processing artwork",
+      "original_author_date": "2026-11-16T15:15:45-05:00",
+      "reconstructed_author_date": "2026-11-16T00:27:54-05:00",
+      "original_committer_date": "2026-11-16T15:15:45-05:00"
+    },
+    {
+      "original_commit": "8ddcb138c7373868f8240a0e786101b9773714dd",
+      "reconstructed_commit": "a64dec07a1bfbfeca4cbb0c6d2315ebda0a06038",
+      "subject": "Soften pixel artwork fade around reading areas",
+      "original_author_date": "2026-11-16T15:34:04-05:00",
+      "reconstructed_author_date": "2026-11-17T06:42:42-05:00",
+      "original_committer_date": "2026-11-16T15:34:04-05:00"
+    },
+    {
+      "original_commit": "b8f7f36416e338ea8222673d7508ab28e82f3353",
+      "reconstructed_commit": "e60d0287c2dd44cf8c8d633ccecfcaa30f3181d8",
+      "subject": "Use server-side OpenAI and word-aligned local transcription for clips",
+      "original_author_date": "2026-11-30T11:42:42-05:00",
+      "reconstructed_author_date": "2026-11-18T12:57:29-05:00",
+      "original_committer_date": "2026-11-30T11:42:42-05:00"
+    },
+    {
+      "original_commit": "b5ecab425b8f4cccefb391a3a82d77e8f0ac3566",
+      "reconstructed_commit": "fc6919adf91c7f6c344918cd321baf58866d96a4",
+      "subject": "Remove transcript upload option from Moment interface",
+      "original_author_date": "2026-11-30T11:52:32-05:00",
+      "reconstructed_author_date": "2026-11-19T19:12:17-05:00",
+      "original_committer_date": "2026-11-30T11:52:32-05:00"
+    },
+    {
+      "original_commit": "225b02af5322500dd06fa75eebffb839bd16545e",
+      "reconstructed_commit": "4532c6957de608feb39c15d406c29ec149522bbe",
+      "subject": "Select original YouTube audio and report real Whisper progress",
+      "original_author_date": "2026-11-30T12:10:34-05:00",
+      "reconstructed_author_date": "2026-11-21T01:27:04-05:00",
+      "original_committer_date": "2026-11-30T12:10:34-05:00"
+    },
+    {
+      "original_commit": "cbc4fdb1088a9e5e365072b8b0d15c5b83ddcb52",
+      "reconstructed_commit": "ee9462757783ac1b6579dca3aba7b25cdf7f2e4d",
+      "subject": "Separate clip selection and archive unused prototypes",
+      "original_author_date": "2026-11-30T12:13:36-05:00",
+      "reconstructed_author_date": "2026-11-22T07:41:52-05:00",
+      "original_committer_date": "2026-11-30T12:13:36-05:00"
+    },
+    {
+      "original_commit": "1b35111a2733a9e65b6bcf4ef344592f050ec7f6",
+      "reconstructed_commit": "742d3733c93442d6fea7cccd365eebe9194ea35b",
+      "subject": "Keep single-language videos without stream labels supported",
+      "original_author_date": "2026-11-30T12:15:11-05:00",
+      "reconstructed_author_date": "2026-11-23T13:56:39-05:00",
+      "original_committer_date": "2026-11-30T12:15:11-05:00"
+    },
+    {
+      "original_commit": "f778f43c7dd76a9a975f43a77c74733efae1890e",
+      "reconstructed_commit": "9787cded5b697f519c562f872c9c2a3dfec06a2b",
+      "subject": "Use Sol 6.2 by default for Moment editing",
+      "original_author_date": "2026-11-30T12:18:13-05:00",
+      "reconstructed_author_date": "2026-11-24T20:11:27-05:00",
+      "original_committer_date": "2026-11-30T12:18:13-05:00"
+    },
+    {
+      "original_commit": "3d68319f8a9df46aaaeef467be12cec7e7f9745d",
+      "reconstructed_commit": "3f89baf724a2579ae0b05357ada3cb7adceadb9e",
+      "subject": "Build varied five-clip sets with sentence-level ending review",
+      "original_author_date": "2026-11-30T12:29:28-05:00",
+      "reconstructed_author_date": "2026-11-26T02:26:14-05:00",
+      "original_committer_date": "2026-11-30T12:29:28-05:00"
+    },
+    {
+      "original_commit": "3d88f9e027a20205fa2ca18e3bd163577a827ddd",
+      "reconstructed_commit": "323173d2bf266a5bc9c7a6d46797b5c19a719d43",
+      "subject": "Exclude teaser edits and replace rejected clips from the shortlist",
+      "original_author_date": "2026-11-30T12:39:31-05:00",
+      "reconstructed_author_date": "2026-11-27T08:41:02-05:00",
+      "original_committer_date": "2026-11-30T12:39:31-05:00"
+    },
+    {
+      "original_commit": "0fa51a6b8208d675ca0bacadd13a9803db6d9490",
+      "reconstructed_commit": "ac920e9e55457de4da324b79abced8d4a5d333a6",
+      "subject": "Prioritize spoken hooks and complete story payoffs",
+      "original_author_date": "2026-11-30T12:54:41-05:00",
+      "reconstructed_author_date": "2026-11-28T14:55:49-05:00",
+      "original_committer_date": "2026-11-30T12:54:41-05:00"
+    },
+    {
+      "original_commit": "79e1e08f9aa64b9317a2260f127d4e8f9d4f9de3",
+      "reconstructed_commit": "9b64d3275660181da77779bc58f8cc8b10b37fe1",
+      "subject": "Allow natural clip tails within safe speech gaps",
+      "original_author_date": "2026-11-30T13:03:18-05:00",
+      "reconstructed_author_date": "2026-11-29T21:10:37-05:00",
+      "original_committer_date": "2026-11-30T13:03:18-05:00"
+    },
+    {
+      "original_commit": "f0836145b142fef4243fc7cc5f5339efc8d3a57e",
+      "reconstructed_commit": "d8b3d5c44cbce7fdae9431d18aa3eed54e951351",
+      "subject": "Make local clips discoverable and persist project workflows",
+      "original_author_date": "2026-12-07T09:34:12-05:00",
+      "reconstructed_author_date": "2026-12-01T03:25:24-05:00",
+      "original_committer_date": "2026-12-07T09:34:12-05:00"
+    },
+    {
+      "original_commit": "e3a7e70657d6b1dbda58c7d9a9de312c2a49ce96",
+      "reconstructed_commit": "581461b128454be4e80cfe25558b05769927536b",
+      "subject": "Improve responsive project controls and handle Finder file changes",
+      "original_author_date": "2026-12-07T09:55:22-05:00",
+      "reconstructed_author_date": "2026-12-02T09:40:12-05:00",
+      "original_committer_date": "2026-12-07T09:55:22-05:00"
+    },
+    {
+      "original_commit": "ddf5f3d57fdef1e2ee2930efa208c4cd6df24afa",
+      "reconstructed_commit": "d57564e7474c88aaad101dde17ae571585828bfb",
+      "subject": "Search separate editorial angles and share context decision checks",
+      "original_author_date": "2026-12-07T10:12:39-05:00",
+      "reconstructed_author_date": "2026-12-03T15:54:59-05:00",
+      "original_committer_date": "2026-12-07T10:12:39-05:00"
+    },
+    {
+      "original_commit": "03af4a094a6ff1d2e492ac8f3e7257993cc5cf47",
+      "reconstructed_commit": "45585491c79f3b369efe3cdae276e078172ced01",
+      "subject": "Add meaningful statistics as a fourth discovery lens",
+      "original_author_date": "2026-12-07T10:17:30-05:00",
+      "reconstructed_author_date": "2026-12-04T22:09:47-05:00",
+      "original_committer_date": "2026-12-07T10:17:30-05:00"
+    },
+    {
+      "original_commit": "1eb8a92c833ee88c9fe37d3a4fb6b3a6aec6189b",
+      "reconstructed_commit": "51e9a96e1256bda105a390c5e6eb81c94e4c7d40",
+      "subject": "Allow the local frontend development origin",
+      "original_author_date": "2026-12-07T10:38:22-05:00",
+      "reconstructed_author_date": "2026-12-06T04:24:34-05:00",
+      "original_committer_date": "2026-12-07T10:38:22-05:00"
+    },
+    {
+      "original_commit": "e02a23b16bd35615fa62330da523a3846d26f3b7",
+      "reconstructed_commit": "35976a9e2ded6e3503b379c28c9e8af3c9c30dc1",
+      "subject": "Add a reusable double-click launcher for Moment",
+      "original_author_date": "2026-12-07T10:38:22-05:00",
+      "reconstructed_author_date": "2026-12-07T10:39:22-05:00",
+      "original_committer_date": "2026-12-07T10:38:22-05:00"
+    }
+  ]
+}
