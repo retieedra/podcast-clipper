@@ -4,7 +4,7 @@ Moment turns a podcast episode into up to five clips, each 30 to 90 seconds long
 
 ## What you need
 
-- A Mac with Apple silicon and a few GB of free space for the models and video files
+- A Mac with Apple silicon
 - Python 3.12 and Node.js 22.12 or newer with npm
 - An OpenAI API key with credits and access to the model in `.env.example`
 
