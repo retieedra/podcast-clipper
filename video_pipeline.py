@@ -687,6 +687,54 @@ def choose(job, rows, selector):
     return selected
 
 
+def trim_tail_padding(job, source, clip):
+    """Stop in a pause if the next voice starts inside the optional padding."""
+    end = clip["end"]
+    speech_end = clip.get("speech_end", end)
+    padding = end - speech_end
+    if padding < 0.17:
+        return clip
+    try:
+        log = command(
+            job,
+            [
+                ffmpeg(),
+                "-nostdin",
+                "-v",
+                "error",
+                "-ss",
+                str(speech_end),
+                "-t",
+                str(padding),
+                "-i",
+                str(source),
+                "-map",
+                "0:a:0",
+                "-af",
+                "asetpts=PTS-STARTPTS,silencedetect=noise=-42dB:d=0.15,"
+                "ametadata=mode=print:file=-",
+                "-f",
+                "null",
+                "-",
+            ],
+            timeout=15,
+        )
+    except RuntimeError:
+        # Silence detection is optional on older FFmpeg builds.
+        return clip
+    # Only a completed pause has an end event. An uninterrupted quiet tail
+    # should be kept, and a timestamp alone cannot justify removing speech.
+    events = re.findall(r"lavfi\.silence_end=([0-9.]+)", log)
+    if not events:
+        return clip
+    resume = float(events[-1])
+    if 0.15 <= resume <= padding - 0.02:
+        cut = round(speech_end + resume - 0.05, 3)
+        if cut - clip["start"] >= 30:
+            return dict(clip, end=cut)
+    return clip
+
+
 def render(job, source, clips):
     result = []
     for i, c in enumerate(clips):
@@ -701,6 +749,7 @@ def render(job, source, clips):
             message=f"Creating clip {i+1} of {len(clips)}…",
             percent=80 + int(i / max(1, len(clips)) * 19),
         )
+        c = trim_tail_padding(job, source, c)
         name = f"clip-{i+1}.mp4"
         dest = DATA / job["id"] / name
         command(

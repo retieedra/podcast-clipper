@@ -9,6 +9,29 @@ from editorial_refinement import diverse_set, padded_times, refine_clips, senten
 
 
 class EditorialTests(unittest.TestCase):
+    def test_export_trims_sound_after_pause_only_in_padding(self):
+        clip = dict(start=12, speech_end=50, end=50.49)
+        log = "lavfi.silence_start=0.2\nlavfi.silence_end=0.443152\n"
+        with patch.object(pipeline, "command", return_value=log), patch.object(
+            pipeline, "ffmpeg", return_value="ffmpeg"
+        ):
+            result = pipeline.trim_tail_padding({}, "sample.mp4", clip)
+            self.assertEqual(result["end"], 50.393)
+            self.assertEqual(clip["end"], 50.49)
+            short = dict(clip, start=20.48)
+            self.assertEqual(pipeline.trim_tail_padding({}, "a", short), short)
+
+    def test_quiet_or_unknown_tail_keeps_original_cut(self):
+        clip = dict(start=10, speech_end=50, end=50.5)
+        with patch.object(
+            pipeline, "command", side_effect=["lavfi.silence_start=0.2", RuntimeError()]
+        ), patch.object(pipeline, "ffmpeg", return_value="ffmpeg"):
+            for _ in range(2):
+                self.assertEqual(pipeline.trim_tail_padding({}, "a", clip), clip)
+            with self.assertRaises(pipeline.Cancelled):
+                with patch.object(pipeline, "command", side_effect=pipeline.Cancelled):
+                    pipeline.trim_tail_padding({}, "a", clip)
+
     def test_rejected_final_clip_is_replaced_from_saved_candidates(self):
         pool = [
             dict(
