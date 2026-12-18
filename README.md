@@ -52,4 +52,4 @@ npm test --prefix frontend
 npm run build --prefix frontend
 ```
 
-The tests mock OpenAI calls. For details on reconstructed dates in the early project history, see [commit history](docs/commit-history.md).
+The tests mock OpenAI calls.
