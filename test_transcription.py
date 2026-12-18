@@ -91,6 +91,33 @@ class TranscriptionTests(unittest.TestCase):
                 on_tick=cancel_on_tick,
             )
 
+    def test_only_compact_transcription_discards_the_generated_wav(self):
+        for compact in (False, True):
+            with self.subTest(
+                compact=compact
+            ), tempfile.TemporaryDirectory() as directory, patch.object(
+                pipeline, "DATA", Path(directory)
+            ), patch.object(
+                pipeline, "JOBS", {}
+            ), patch.object(
+                pipeline, "compact_mode", return_value=compact
+            ):
+                job = pipeline.create("video", "Test")
+                folder = Path(directory) / job["id"]
+                wav = folder / "audio.wav"
+                wav.write_bytes(b"temporary")
+                source = folder / "source.mp4"
+                source.write_bytes(b"source")
+                rows = [{"start": 0, "end": 1, "text": "Hello."}]
+                with patch.object(
+                    pipeline, "command", side_effect=["", json.dumps(rows)]
+                ):
+                    self.assertEqual(
+                        pipeline.transcribe(job, source)[0]["text"], "Hello."
+                    )
+                self.assertEqual(wav.exists(), not compact)
+                self.assertEqual(source.read_bytes(), b"source")
+
     def test_worker_lock_released_after_failure(self):
         with tempfile.TemporaryDirectory() as directory, patch.object(
             pipeline, "DATA", Path(directory)

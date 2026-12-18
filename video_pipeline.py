@@ -147,6 +147,7 @@ def find_existing(url, focus=""):
             if (
                 not item
                 or item.get("pipeline_version") != VERSION
+                or (item.get("compact_download") and not compact_mode())
                 or item.get("model") != local_config.model()
                 or item.get("url") != canonical
                 or item.get("focus", "").strip() != focus
@@ -290,6 +291,10 @@ def windows(rows):
     return out
 
 
+def compact_mode():
+    return os.environ.get("MOMENT_COMPACT") == "1"
+
+
 def download(job):
     import yt_dlp
 
@@ -326,6 +331,9 @@ def download(job):
             percent=30,
         )
         return cached
+    compact = compact_mode()
+    if compact:
+        update(job, compact_download=True)
     last = [0]
 
     def hook(d):
@@ -349,7 +357,12 @@ def download(job):
         "quiet": True,
         "no_warnings": True,
         "outtmpl": str(folder / "source.%(ext)s"),
-        "format": "bestvideo+bestaudio/best",
+        "format": (
+            "bestvideo[height<=360]+bestaudio[abr<=80]/"
+            "best[height<=360]/bestvideo[height<=360]+bestaudio"
+            if compact
+            else "bestvideo+bestaudio/best"
+        ),
         "merge_output_format": "mp4",
         "ffmpeg_location": ffmpeg(),
         "progress_hooks": [hook],
@@ -410,7 +423,7 @@ def download(job):
     # Reuse completed source downloads for future sessions from this same public video.
     import shutil
 
-    if source.suffix == ".mp4":
+    if source.suffix == ".mp4" and not compact:
         temporary = cached.with_suffix(".tmp")
         shutil.copyfile(source, temporary)
         temporary.replace(cached)
@@ -495,7 +508,10 @@ def transcribe(job, source):
             update(job, transcription=json.loads(progress_file.read_text()))
     finally:
         TRANSCRIPTION_LOCK.release()
-    return normalize(json.loads(result))
+    rows = normalize(json.loads(result))
+    if compact_mode():
+        audio.unlink(missing_ok=True)
+    return rows
 
 
 def discover_candidates(job, rows, selector):

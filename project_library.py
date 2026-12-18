@@ -163,6 +163,7 @@ def retry(job_id, focus, selector):
             pipeline.update(
                 job,
                 transcript_from=job["id"],
+                compact_download=prior.get("compact_download", False),
                 audio_track=prior.get("audio_track"),
                 duration=prior.get("duration"),
             )

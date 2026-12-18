@@ -49,6 +49,17 @@ class ProjectLibraryTests(unittest.TestCase):
         )
         return job
 
+    def test_compact_input_is_not_reused_as_a_full_quality_download(self):
+        job = self.project("youtube")
+        pipeline.update(job, compact_download=True)
+        with patch.object(pipeline, "compact_mode", return_value=False):
+            self.assertIsNone(pipeline.find_existing(job["url"]))
+        with patch.object(pipeline, "compact_mode", return_value=True):
+            self.assertEqual(pipeline.find_existing(job["url"])["id"], job["id"])
+        with patch.object(pipeline, "start"):
+            fork = library.retry(job["id"], "different clips", None)
+            self.assertTrue(fork["compact_download"])
+
     def test_library_recovers_all_projects_from_disk_without_browser_history(self):
         jobs = [self.project() for _ in range(12)]
         pipeline.JOBS.clear()

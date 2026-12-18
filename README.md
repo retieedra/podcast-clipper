@@ -27,6 +27,8 @@ WHISPER_MODEL=mlx-community/whisper-base-mlx
 
 Double-click `Open Moment.command` for subsequent launches. The launcher builds the frontend when needed and reuses an already running Moment server. Logs are in `.data/server.log`. Key and model changes are read on each request, while a port change requires a restart. Environment variables override `.env`.
 
+When storage is tight, start a stopped server with `MOMENT_COMPACT=1 .venv/bin/python start_moment.py`. New YouTube downloads use at most 360p and stay in the project folder without a second cache copy. The temporary WAV is removed after successful transcription. Existing cached originals and imported videos retain their resolution. Clips from a 360p source also export at 360p. For full quality, restart normally and start a fresh project.
+
 For UI development, run the Python server and `npm run dev` inside `frontend`. Vite uses loopback port 4174 and proxies to `MOMENT_PORT`.
 
 ## Pipeline
